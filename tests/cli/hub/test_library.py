@@ -242,9 +242,9 @@ def test_library_table_cells_head_and_badge(tmp_path):
         async with app.run_test(size=(150, 45)) as pilot:
             await _open_library(pilot, app, 5, detail=False)
             rows = _rows(app)
-            # Two lines per entry; the second holds only wrapped speakers or titles.
+            # Two lines and a rule per entry; the second holds only wrapped speakers or titles.
             rec = ["rec", "Speaker", "1,", "You", "—", "0", "M"]
-            assert [row.split() for row in rows[2::2]] == [
+            assert [row.split() for row in rows[3::3]] == [
                 ["27", "Oct", "13:03", "0:03", *rec, "relabeled"],
                 ["26", "Oct", "18:00", "0:03", *rec, "live"],
                 [

@@ -867,7 +867,8 @@ async def test_the_open_transcript_shows_speakers_bold_in_their_colour_with_no_f
         segments = [segment for strip in lines for segment in strip]
         speaker = next(segment for segment in segments if segment.text.strip() == "Speaker 1")
         assert speaker.style.bold
-        assert speaker.style.color.triplet == (255, 175, 95)
+        # Speaker 1 talks first: the first color of the palette.
+        assert speaker.style.color.triplet == (95, 215, 255)
 
 
 def test_session_playback_answers_while_the_play_audio_is_prepared(tmp_path, monkeypatch):

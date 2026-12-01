@@ -439,7 +439,7 @@ async def test_generating_moves_no_column_and_no_button(tmp_path, size):
         # The second entry has no title: "—" or its speakers, then "generating…".
         library.select_entry(library.entries[1].entry_id)
         await _settle(pilot, app)
-        y = app.screen.query_one("#library-list").region.y + 2
+        y = app.screen.query_one("#library-list").region.y + 3
         cells = _title_slice(app)
         before = _screen_text(app).splitlines()[y : y + 2]
         await pilot.press("g")
