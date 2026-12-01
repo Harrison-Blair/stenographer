@@ -67,9 +67,6 @@ class FakeWriter:
         self.renames.append(dict(labels))
         self._writer.relabel(labels)
 
-    def mark_mic_diarized(self):
-        self._writer.mark_mic_diarized()
-
     def close(self):
         self.closed = True
         self._writer.close()
@@ -394,8 +391,8 @@ def test_live_session_queues_sources_in_order_filters_d12_and_drains_on_stop(
     ]
     assert delivered == rig.writer.lines
     assert rig.writer.lines[0].source == "mic"
-    assert rig.writer.lines[0].speaker_id == "you"
-    assert rig.writer.lines[0].label == "You"
+    assert rig.writer.lines[0].speaker_id == "room-1"
+    assert rig.writer.lines[0].label == "Room 1"
     assert rig.writer.lines[1].source == "system"
     assert rig.writer.lines[1].speaker_id == "speaker-1"
     assert rig.writer.lines[1].label == "Speaker 1"
@@ -644,22 +641,23 @@ def _wait_for_lines(session, count):
     return processed
 
 
-def test_mic_phrases_stay_you_when_mic_diarization_is_off(monkeypatch, tmp_path):
+def test_the_mic_always_opens_a_speaker_stream_and_gives_room_speakers(monkeypatch, tmp_path):
     rig = _make_session(monkeypatch, tmp_path, system=False)
-    processed = _wait_for_lines(rig.session, 2)
+    rig.diarizer.streams["mic"].finals = [
+        SpeakerSegment(0, 0.0, 1.0),
+        SpeakerSegment(5, 1.0, 2.0),
+    ]
 
-    rig.recorder.emit(1)
-    rig.recorder.emit(4)
-    assert processed.wait(timeout=1)
+    _speak(rig, "mic", 0.0, 2.0, _halves(1, 4))
     rig.session.stop()
 
+    assert list(rig.diarizer.streams) == ["mic"]
     assert [(line.speaker_id, line.label) for line in rig.writer.lines] == [
-        ("you", "You"),
-        ("you", "You"),
+        ("room-1", "Room 1"),
+        ("room-2", "Room 2"),
     ]
-    assert rig.session.speakers == ()
+    assert rig.session.speakers == (("room-1", "Room 1"), ("room-2", "Room 2"))
     assert "diarize_mic" not in json.loads((rig.writer.path / "session.json").read_text())
-    assert SessionStore(rig.writer.path.parent).read(rig.writer.path.name).diarize_mic is False
 
 
 def test_live_session_exposes_its_worker_pids_and_idle_unload_deadline(monkeypatch, tmp_path):
@@ -807,7 +805,7 @@ def test_a_normal_stop_saves_the_live_labels_with_no_speaker_pass(monkeypatch, t
 
 
 def test_speakers_are_numbered_by_first_line_and_sources_never_share_them(monkeypatch, tmp_path):
-    rig = _make_session(monkeypatch, tmp_path, diarize_mic=True)
+    rig = _make_session(monkeypatch, tmp_path)
     rig.diarizer.streams["system"].finals = [
         SpeakerSegment(3, 0.0, 1.0),
         SpeakerSegment(0, 1.0, 2.0),
@@ -829,11 +827,9 @@ def test_speakers_are_numbered_by_first_line_and_sources_never_share_them(monkey
     )
 
 
-def test_without_speaker_separation_lines_are_you_and_system(monkeypatch, tmp_path):
+def test_without_speaker_separation_lines_are_mic_and_system(monkeypatch, tmp_path):
     reason = "speaker separation needs an AVX2 CPU"
-    rig = _make_session(
-        monkeypatch, tmp_path, diarize_mic=True, diarizer=FakeDiarizer(reason=reason)
-    )
+    rig = _make_session(monkeypatch, tmp_path, diarizer=FakeDiarizer(reason=reason))
     rig.recorder.emit(1)
     rig.system.emit(4)
     rig.session._queue.join()
@@ -842,7 +838,7 @@ def test_without_speaker_separation_lines_are_you_and_system(monkeypatch, tmp_pa
     assert rig.session.speaker_issue == reason
     assert rig.session.speaker_notice == "no speaker labels"
     assert {(line.speaker_id, line.label) for line in rig.session.lines} == {
-        ("you", "You"),
+        ("mic", "Mic"),
         ("system", "System"),
     }
     assert rig.session.speakers == ()
@@ -878,10 +874,46 @@ def test_a_failed_stream_gives_its_waiting_and_later_phrases_no_speaker(monkeypa
     rig.session.stop()
 
 
+def test_a_failed_mic_stream_gives_its_phrases_the_mic_label(monkeypatch, tmp_path):
+    rig = _make_session(monkeypatch, tmp_path, system=False)
+    stream = rig.diarizer.streams["mic"]
+    stream.final_until = float("-inf")
+    rig.recorder.emit(1)
+    stream.poll_error = SpeakerDiarizerError("helper exited")
+    rig.recorder.emit(4)
+    rig.session._queue.join()
+
+    assert [(line.speaker_id, line.label) for line in rig.session.lines] == [
+        ("mic", "Mic"),
+        ("mic", "Mic"),
+    ]
+    assert stream.closed
+    rig.session.stop()
+
+
+def test_a_mic_stream_that_falls_behind_gives_mic_lines_until_the_stop(monkeypatch, tmp_path):
+    clock = FakeClock()
+    diarizer = FakeDiarizer(file_segments=[SpeakerSegment(0, 0.0, 2.0)])
+    rig = _make_session(monkeypatch, tmp_path, clock=clock, system=False, diarizer=diarizer)
+    rig.diarizer.streams["mic"].overflow = True
+    rig.recorder.emit(1)
+    rig.session._queue.join()
+
+    assert rig.session.speaker_notice == "mic speakers behind"
+    assert [(line.speaker_id, line.label) for line in rig.session.lines] == [("mic", "Mic")]
+    clock.now = 2.0
+    rig.session.stop()
+
+    assert rig.diarizer.files == [rig.writer.path / "mic.flac"]
+    assert [(line.speaker_id, line.label) for line in _saved_detail(rig).lines] == [
+        ("room-1", "Room 1")
+    ]
+
+
 def test_an_overflowed_stream_labels_its_source_from_the_saved_audio_at_stop(monkeypatch, tmp_path):
     clock = FakeClock()
     diarizer = FakeDiarizer(file_segments=[SpeakerSegment(0, 0.0, 2.0)])
-    rig = _make_session(monkeypatch, tmp_path, clock=clock, diarize_mic=True, diarizer=diarizer)
+    rig = _make_session(monkeypatch, tmp_path, clock=clock, diarizer=diarizer)
     rig.diarizer.streams["system"].overflow = True
     rig.system.emit(1)
     rig.recorder.emit(1)
@@ -951,7 +983,7 @@ def test_a_refused_rename_writes_no_record(monkeypatch, tmp_path):
 
 
 def test_a_rename_stores_the_trimmed_name_for_later_lines_of_that_speaker(monkeypatch, tmp_path):
-    rig = _make_session(monkeypatch, tmp_path, diarize_mic=True)
+    rig = _make_session(monkeypatch, tmp_path)
     rig.recorder.emit(1)
     rig.session._queue.join()
 
@@ -1114,7 +1146,10 @@ def test_without_the_echo_filter_no_filter_is_made(monkeypatch, tmp_path):
 def test_a_waiting_mic_block_goes_to_the_voice_detector_when_a_run_ends(monkeypatch, tmp_path, end):
     from stenographer.lib.platform.errors import SystemAudioCaptureError
 
-    rig, _echo = _make_echo_session(monkeypatch, tmp_path)
+    # No speaker stream: the phrase is decoded at once and does not wait for labels.
+    rig, _echo = _make_echo_session(
+        monkeypatch, tmp_path, diarizer=FakeDiarizer(reason="no speaker model")
+    )
     rig.recorder.emit(1)
     rig.session._queue.join()
     assert rig.worker.calls == []

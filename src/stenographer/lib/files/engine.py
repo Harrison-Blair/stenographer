@@ -378,7 +378,7 @@ class FilesEngine:
         """Save new lines of one source as a revision of the session that holds it.
 
         *separated* is whether the speaker pass ran and gave segments; without it a
-        recording's lines are ``You`` (mic) or ``System`` (system).
+        recording's lines are ``Mic`` (mic) or ``System`` (system).
         """
         detail = self._store.read(session_id)
         revision_name = self._store.next_revision_name(session_id)

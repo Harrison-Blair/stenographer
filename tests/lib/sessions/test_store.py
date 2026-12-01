@@ -247,28 +247,25 @@ def test_a_track_of_unknown_length_adds_no_duration_and_keeps_its_size(tmp_path)
     )
 
 
-def test_mic_diarization_flag_survives_revisions_and_old_sessions_read_false(tmp_path):
+def test_a_session_with_the_old_mic_diarization_record_reads_and_renames(tmp_path):
     started = datetime(2026, 3, 2, 4, 5, 6, tzinfo=UTC)
-    old = _write_session(tmp_path, started)
-    writer = SessionWriter.open(tmp_path, started + timedelta(minutes=1))
-    writer.mark_mic_diarized()
+    writer = SessionWriter.open(tmp_path, started)
     writer.write_audio("mic", np.full(16000, 0.25, dtype=np.float32))
-    writer.append_line(_line(0.0, 0.5, "you", "Room 1", "first placeholder"))
+    writer.append_line(
+        replace(_line(0.0, 0.5, "room-1", "Room 1", "first placeholder"), source="mic")
+    )
     writer.close()
+    metadata = json.loads((writer.path / "session.json").read_text())
+    (writer.path / "session.json").write_text(json.dumps({**metadata, "diarize_mic": True}))
     store = SessionStore(tmp_path / "sessions")
 
-    assert store.read(old.name).diarize_mic is False
-    marked = store.read(writer.path.name)
-    assert marked.diarize_mic is True
-    assert not marked.summary.interrupted
-    assert (writer.path / "session.json").stat().st_mode & 0o777 == 0o600
+    assert not store.read(writer.path.name).summary.interrupted
 
-    store.rename_speaker(writer.path.name, "you", "Dana")
+    store.rename_speaker(writer.path.name, "room-1", "Dana")
 
     renamed = store.read(writer.path.name)
     assert renamed.revision == "transcript.r2.jsonl"
-    assert renamed.diarize_mic is True
-    assert store.read(old.name).diarize_mic is False
+    assert [line.label for line in renamed.lines] == ["Dana"]
 
 
 @pytest.mark.parametrize("content", [b"{truncated", b"[]", b"\xff"])

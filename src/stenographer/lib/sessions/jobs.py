@@ -66,8 +66,6 @@ class SessionJobs:
             return "Re-diarize is not available for a file session: use Re-transcribe."
         if cls._separated_sources(detail):
             return None
-        if any(line.source == "mic" for line in detail.lines):
-            return "Nothing to re-diarize: mic lines are You."
         return "Nothing to re-diarize: this recording has no timed lines."
 
     def rediarize(self, session_id: str) -> str:
@@ -194,9 +192,9 @@ class SessionJobs:
     def _separated_sources(detail: SessionDetail) -> tuple[str, ...]:
         """Return the sources with speaker separation that have timed lines.
 
-        Mic lines have it only in sessions recorded with mic diarization. A file session
-        has the job's speaker option; an older one without that record had separation
-        when it has two speakers or its speaker pass failed.
+        A recording separates both sources. A file session has the job's speaker
+        option; an older one without that record had separation when it has two
+        speakers or its speaker pass failed.
         """
         if detail.summary.kind == "file":
             separated = detail.diarize
@@ -209,7 +207,7 @@ class SessionJobs:
                 return ()
             sources = ("file",)
         else:
-            sources = ("system", "mic") if detail.diarize_mic else ("system",)
+            sources = ("system", "mic")
         return tuple(
             source
             for source in sources

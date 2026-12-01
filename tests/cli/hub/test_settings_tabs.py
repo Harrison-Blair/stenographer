@@ -84,7 +84,7 @@ def test_settings_rows_draw_the_control_that_fits_the_key(tmp_path):
             await _open(pilot)
             assert _plain(_field(app, "Idle unload")).strip() == "900 s"
             assert _plain(_field(app, "Refine")) == "(●) on"
-            assert _plain(_field(app, "Separate room speakers")) == "( ) off"
+            assert _plain(_field(app, "Echo filter")) == "(●) on"
             assert _plain(_field(app, "Vocabulary")) == "[enter] Edit list… 0 terms"
             assert _plain(_field(app, "Model")) == Config.defaults().refine.model
             assert _plain(_field(app, "Hotkey mode")) == "hybrid ▾"
@@ -275,7 +275,6 @@ async def test_settings_letters_go_to_a_focused_text_input(tmp_path):
         ("hotkey.mode", "Hotkey mode"),
         ("feedback.spectrum_floor_dbfs", "Meter floor dBFS"),
         ("refine.model", "Model"),
-        ("live.diarize_mic", "Separate room speakers"),
         ("live.echo_filter", "Echo filter"),
     ],
 )

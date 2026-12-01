@@ -162,18 +162,18 @@ async def test_edit_undo_and_reset_use_validated_config_values(tmp_path):
         )
 
 
-async def test_config_live_group_edits_and_saves_mic_diarization(tmp_path):
+async def test_config_live_group_edits_and_saves_the_echo_filter(tmp_path):
     path = _config_path(tmp_path)
     app = HubApp(FakeServices(), config_editor=ConfigEditor(path))
     async with app.run_test() as pilot:
         await pilot.press("3", "/")
-        await pilot.press(*tuple("live.diarize_mic"), "enter")
+        await pilot.press(*tuple("live.echo_filter"), "enter")
         await pilot.pause()
-        assert app.config_editor.selected_key == "live.diarize_mic"
+        assert app.config_editor.selected_key == "live.echo_filter"
         await pilot.press("enter")
-        assert app.config_editor.config.live.diarize_mic is True
+        assert app.config_editor.config.live.echo_filter is False
         await pilot.press("ctrl+s")
-        assert Config.load(path).live.diarize_mic is True
+        assert Config.load(path).live.echo_filter is False
 
 
 async def test_invalid_edit_is_rejected_by_config_validation(tmp_path):

@@ -212,14 +212,14 @@ its transcript. Press `r` (or click `[r] Rename…`) to open the Rename speaker 
 choose the speaker, type the new name, and press `enter` (or click `[enter] Rename`); `escape` cancels. During a recording, the
 rename changes the live labels. On a saved session, the rename writes a new
 transcript revision of that session. The dialog opens on the first speaker of
-its list without a name: a label `Speaker N` or `Room N` (`You` and `System`
-do not count). When every speaker has a name, it opens on the first speaker.
+its list without a name: a label `Speaker N` or `Room N` (`Mic`, `System`, and
+the `You` of older recordings do not count). When every speaker has a name, it opens on the first speaker.
 Library's Rename does the same.
 
 Each speaker has one colour in the speaker bar, the transcript (mixed and
 split), and the list of the Rename dialog. The speakers take the colours of a
 16-colour palette in the order of their first line, microphone and system
-speakers together; `You`, `System`, and `Room N` take the next colour as any
+speakers together; `Mic`, `System`, and `Room N` take the next colour as any
 speaker does, and the 17th speaker starts the palette again. A later speaker
 does not change the colours of the speakers before it. Speakers that share a
 name show the colour of the first of them. A speaker with a name of its own
@@ -261,14 +261,14 @@ download. Speaker labels need an x86-64 CPU with AVX2 or an ARM64 CPU.
 
 ### Separate the speakers in a room
 
-When several people share one microphone, turn on microphone diarization:
-set `live.diarize_mic` (default `false`) with the Separate room speakers row of Settings. A new
-recording then labels microphone speakers `Room 1`, `Room 2`, and so on
-(speaker IDs `room-1`, `room-2`), apart from the system speakers (`Speaker 1`,
-...). Microphone and system audio are separate speaker streams, so a room
-voice and a system voice never share a label. `r` lists room speakers with the
-system speakers. The setting applies when a recording starts; Record has no
-toggle for it. With the setting off, microphone lines are `You`.
+A recording always separates the speakers on the microphone. It labels
+microphone speakers `Room 1`, `Room 2`, and so on (speaker IDs `room-1`,
+`room-2`), apart from the system speakers (`Speaker 1`, ...). Microphone and
+system audio are separate speaker streams, so a room voice and a system voice
+never share a label. `r` lists room speakers with the system speakers. There is
+no setting for it. Recordings made with an older version can have microphone
+lines labelled `You`; `d` or `t` in [Library](#library) gives them `Room N`
+speakers.
 
 Limits:
 
@@ -321,10 +321,10 @@ A part of a line that decodes to no text joins the part before it (or its only
 neighbour) and is decoded once more, so its speech stays in a line.
 During a recording, a line shows a few seconds after its last word, when its
 speakers are final. Speakers are numbered from 1 in order of first appearance,
-per source: `Speaker N` for system audio, `Room N` for the microphone with
-`live.diarize_mic` on. Labels are estimates, not identity checks.
+per source: `Speaker N` for system audio, `Room N` for the microphone. Labels
+are estimates, not identity checks.
 
-Lines get no speaker label (`You` for the microphone, `System` for system audio)
+Lines get no speaker label (`Mic` for the microphone, `System` for system audio)
 when the CPU cannot run the speaker model, or the speaker process does not start
 or stops. Settings > Checks shows the reason in the `speaker labels` row. If the
 speaker process falls a minute behind the audio of a source, that source shows
@@ -351,7 +351,8 @@ created only for sources that were active during the session:
 - `transcript.md` is written when the session stops. It contains the saved
   transcript and the final display labels.
 - `session.json` records the current transcript revision. A session recorded
-  with microphone diarization has it from the start, with `"diarize_mic": true`.
+  with an older version can also hold `"diarize_mic": true`; stenographer does
+  not read it.
 
 These files are user data that you request when you record. The hub recording writes audio and transcripts to the session folder. A requested
 export writes a transcript to the selected folder. When Refine is on, the hub
@@ -439,7 +440,7 @@ The action keys act on the selected entry in the table and in the open session:
 | `e` | Edit the title of the session. An empty title removes the title. |
 | `g` | Generate a title with the Refine model. See [Titles](#titles). |
 | `r` | Rename a speaker of the session. Speakers that share a name are one row, and all of them get the new name. The dialog opens on the first speaker without a name, as on [Record](#record). |
-| `d` | Re-diarize the session. This also needs the speech model. A file session cannot: use Re-transcribe. A recording without separated speakers (no system lines, and mic lines recorded as `You`) cannot either. |
+| `d` | Re-diarize the session. This also needs the speech model. A file session cannot: use Re-transcribe. A recording with no timed lines cannot either. |
 | `t` | Re-transcribe the session. A source with speaker separation also gets its speakers again, so labels can change. |
 | `x` | Export the transcript. |
 | `delete` | Delete the session after confirmation; this also stops its audio when it plays. On a queued or running file job, cancel the job after confirmation. |
@@ -498,11 +499,11 @@ previous revisions. If an existing `session.json` is unreadable or invalid,
 the revision fails to preserve its metadata. Older sessions without that file
 can still be revised. Both use the [speaker label rule](#speaker-labels) on the
 saved audio of each source with speaker separation: a line where the speaker
-changes is cut there and each part is decoded again. Re-diarization labels
-microphone lines as `Room N` speakers only for a session recorded with
-microphone diarization (`"diarize_mic": true` in its `session.json`). For
-other sessions, including older ones, it labels system lines only and
-microphone lines stay `You`. A new speaker keeps the name you gave to most of
+changes is cut there and each part is decoded again. Every recording has
+speaker separation on both sources: microphone lines get `Room N` speakers and
+system lines `Speaker N` speakers. A recording made with an older version can
+have microphone lines labelled `You`. It shows them as saved; `d` or `t` gives
+these lines `Room N` speakers. A new speaker keeps the name you gave to most of
 its time. Saved sessions keep their labels until you press `d` or `t`.
 
 With `live.echo_filter` on, both jobs read the microphone audio through the
@@ -572,7 +573,7 @@ Each job saves its result in the sessions folder, next to your recordings
   that source and the current lines of the other source, ordered by start
   time. New speakers get IDs such as `mic-file-r3-1` and the labels `Room 1`
   (mic) or `Speaker 1` (system); when speakers are not separated, mic lines
-  are `You` and system lines `System`. Earlier renames of the replaced source do not carry over.
+  are `Mic` and system lines `System`. Earlier renames of the replaced source do not carry over.
 - **`source.<ext>` of a file session:** the job saves a new transcript
   revision that replaces all lines.
 
@@ -596,7 +597,7 @@ page that edits `config.toml` in six groups:
 | Audio | Microphone, Volume, Sound pack, Overlay |
 | Text | Vocabulary, Copy original, Restore clipboard |
 | Refine | Refine, Host, Model |
-| Recording | Separate room speakers, Echo filter, Meter floor dBFS |
+| Recording | Echo filter, Meter floor dBFS |
 | System | Usage history, Idle unload |
 
 A terminal of 120 columns or more shows the groups in two columns. A narrower
@@ -684,7 +685,6 @@ its current settings.
 | Refine | `refine.enabled` | Runs text cleanup after each dictated utterance. File jobs and `stenographer transcribe --refine` choose it per run. When it is on, the hub also asks the refine model for the [title](#titles) of each saved recording and finished file job. |
 | Host | `refine.host` | The Ollama server of refine and of titles. A host that is not loopback receives transcript text. |
 | Model | `refine.model` | The model name on the refine service. |
-| Separate room speakers | `live.diarize_mic` | Separates the speakers on the microphone as Room 1, Room 2, and so on. Off labels every microphone line You. It applies to new Record recordings. |
 | Echo filter | `live.echo_filter` | Removes system audio that the speakers play from the microphone transcript. It applies to new Record recordings and to Re-diarize and Re-transcribe. See [Echo filter](#echo-filter). |
 
 ### Checks

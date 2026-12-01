@@ -322,7 +322,6 @@ def read_session(directory: Path, session_id: str) -> SessionDetail:
         lines,
         talk_time,
         revision,
-        diarize_mic=metadata.get("diarize_mic") is True,
         diarize=(
             metadata.get(DIARIZE_KEY)
             if kind == "file" and isinstance(metadata.get(DIARIZE_KEY), bool)

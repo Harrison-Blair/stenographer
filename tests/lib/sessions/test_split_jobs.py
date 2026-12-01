@@ -97,10 +97,8 @@ def audio():
 WALL = "2026-10-20T01:12:{:02d}+00:00"
 
 
-def recorded(root, source="system", speaker=("speaker-1", "Speaker 1"), *, diarized=False):
+def recorded(root, source="system", speaker=("speaker-1", "Speaker 1")):
     writer = SessionWriter.open(root, datetime(2026, 10, 20, 1, 12, 0, tzinfo=UTC))
-    if diarized:
-        writer.mark_mic_diarized()
     writer.write_audio(source, audio())
     for start, end in ((0.0, 20.0), (20.0, 40.0), (40.0, 64.0)):
         wall = f"2026-10-20T01:12:{int(start):02d}+00:00"
@@ -176,7 +174,7 @@ def test_rediarize_without_a_change_keeps_all_text(rig, monkeypatch):
 
 
 def test_a_diarized_mic_splits_under_room_speakers(rig):
-    session = recorded(rig.root, "mic", ("room-1", "Room 1"), diarized=True)
+    session = recorded(rig.root, "mic", ("room-1", "Room 1"))
 
     rig.jobs.rediarize(session)
 
@@ -246,16 +244,17 @@ def test_retranscribe_carries_a_given_name_to_the_right_voice(rig):
     }
 
 
-def test_retranscribe_keeps_an_undiarized_mic(rig):
+def test_retranscribe_gives_room_speakers_to_the_you_mic_lines_of_an_old_session(rig):
     session = recorded(rig.root, "mic", ("you", "You"))
 
     rig.jobs.retranscribe(session)
 
     detail = rig.store.read(session)
-    assert [(line.speaker_id, line.text.split()[0]) for line in detail.lines] == [
-        ("you", "ann"),
-        ("you", "bob"),
-        ("you", "ann"),
+    assert [(line.speaker_id, line.label, line.text.split()[0]) for line in detail.lines] == [
+        ("room-1", "Room 1", "ann"),
+        ("room-2", "Room 2", "bob"),
+        ("room-1", "Room 1", "ann"),
+        ("room-2", "Room 2", "bob"),
     ]
 
 

@@ -1237,11 +1237,11 @@ async def test_library_poll_draws_only_when_a_job_or_the_busy_mark_changes(tmp_p
         assert _button(app, "library-rediarize").disabled
 
 
-def test_library_refuses_rediarize_of_a_recording_without_separated_speakers(tmp_path):
+def test_library_refuses_rediarize_of_a_recording_without_timed_lines(tmp_path):
     root = tmp_path / "sessions"
     writer = SessionWriter.open(tmp_path, REC_LIVE)
     writer.write_audio("mic", np.full(32_000, 0.2, dtype=np.float32))
-    writer.append_line(TranscriptLine(0.0, 1.2, "", "mic", "you", "You", "delta echo"))
+    writer.append_line(TranscriptLine(0.0, 0.0, "", "mic", "you", "You", "delta echo"))
     writer.close()
     services = FakeServices(root)
     app = make_app(tmp_path, services)
@@ -1254,7 +1254,7 @@ def test_library_refuses_rediarize_of_a_recording_without_separated_speakers(tmp
             assert _button(app, "library-rediarize").disabled
             await pilot.press("d")
             await pilot.pause()
-            assert "Nothing to re-diarize: mic lines are You." in _notices(app)
+            assert "Nothing to re-diarize: this recording has no timed lines." in _notices(app)
             assert services.actions == []
 
     asyncio.run(exercise())

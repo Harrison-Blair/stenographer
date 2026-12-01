@@ -69,7 +69,7 @@ def test_names_number_speakers_by_first_line_per_source():
     assert system.speaker(7) == ("speaker-1", "Speaker 1")
     assert mic.speaker(2) == ("room-1", "Room 1")
     assert system.speaker(None) == ("system", "System")
-    assert mic.speaker(None) == ("you", "You")
+    assert mic.speaker(None) == ("mic", "Mic")
     assert SpeakerNames("file").speaker(None) == ("speaker-1", "Speaker 1")
 
 
@@ -101,12 +101,14 @@ def test_the_stream_clock_maps_each_run_to_its_session_time():
         ("speaker-3", "Speaker 3", None),
         ("room-2", "Room 2", None),
         ("you", "You", None),
+        ("mic", "Mic", None),
         ("system", "System", None),
         ("speaker-3", "Alex", "Alex"),
         # A re-imported recording source.
         ("mic-file-r2-2", "Room 2", None),
         ("system-file-r3-1", "Speaker 1", None),
         ("mic-file-r2-1", "You", None),
+        ("mic-file-r2-1", "Mic", None),
         ("system-file-r2-1", "System", None),
         ("mic-file-r2-1", "Dana", "Dana"),
         # A file session without speaker separation.

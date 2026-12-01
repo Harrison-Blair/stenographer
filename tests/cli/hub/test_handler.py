@@ -153,10 +153,10 @@ def test_hub_services_do_not_create_a_session_until_recording_starts(tmp_path):
     # Refine off: a saved session then asks for no title.
     refine = SimpleNamespace(enabled=False)
     initial_config = SimpleNamespace(
-        asr=object(), live=SimpleNamespace(diarize_mic=False, echo_filter=False), refine=refine
+        asr=object(), live=SimpleNamespace(echo_filter=False), refine=refine
     )
     next_config = SimpleNamespace(
-        asr=object(), live=SimpleNamespace(diarize_mic=False, echo_filter=False), refine=refine
+        asr=object(), live=SimpleNamespace(echo_filter=False), refine=refine
     )
     services = HubServices(initial_config, platform, session_factory=Session)
 
@@ -198,38 +198,6 @@ def test_hub_services_cancels_an_attached_files_job():
     assert services.files_running
     services.cancel_files()
     assert job.cancelled
-
-
-def test_hub_services_start_sessions_with_the_configured_mic_diarization(tmp_path):
-    from dataclasses import replace
-
-    from stenographer.cli.hub.services import HubServices
-    from stenographer.lib.config.models import Config
-
-    choices = []
-
-    class Session:
-        def __init__(self, _config, **kwargs):
-            choices.append(kwargs["diarize_mic"])
-            self.path = tmp_path / f"session-{len(choices)}"
-
-        def start(self):
-            pass
-
-        def stop(self):
-            pass
-
-    defaults = Config.defaults()
-    platform = SimpleNamespace(data_dir=lambda *_args: tmp_path)
-    services = HubServices(defaults, platform, session_factory=Session)
-
-    services.start_recording()
-    services.stop_recording()
-    services.update_config(replace(defaults, live=replace(defaults.live, diarize_mic=True)))
-    services.start_recording()
-    services.stop_recording()
-
-    assert choices == [False, True]
 
 
 def _prepare_hub(monkeypatch, tmp_path, run_app):

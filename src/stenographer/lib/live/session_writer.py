@@ -126,12 +126,6 @@ class SessionWriter:
             self._jsonl.flush()
             self._labels.update(changes)
 
-    def mark_mic_diarized(self) -> None:
-        """Record in session.json that microphone lines carry Room speaker labels."""
-        metadata = {"current_revision": "transcript.jsonl", "diarize_mic": True, "kind": "rec"}
-        with self._lock:
-            self._write_metadata(metadata)
-
     def _write_metadata(self, metadata: dict) -> None:
         write_session_json(self.path, metadata)
 
