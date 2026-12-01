@@ -588,9 +588,9 @@ def test_mic_source_job_writes_a_revision_and_keeps_system_lines_and_renames(tmp
         assert detail.revision == "transcript.r3.jsonl"
         assert detail.summary.label_state == "file-transcribe"
         assert _file_rows(session, "transcript.r3.jsonl") == [
-            (0.0, "mic", "mic-file-r3-1", "You", "recognized phrase 1"),
+            (0.0, "mic", "mic-file-r3-1", "Mic", "recognized phrase 1"),
             (0.0, "system", "speaker-1", "Alice", "alpha"),
-            (1.0, "mic", "mic-file-r3-1", "You", "recognized phrase 2"),
+            (1.0, "mic", "mic-file-r3-1", "Mic", "recognized phrase 2"),
             (1.5, "system", "speaker-2", "Speaker 2", "charlie"),
         ]
 
@@ -606,9 +606,9 @@ def test_mic_source_job_writes_a_revision_and_keeps_system_lines_and_renames(tmp
         _wait_for(second, "completed")
         assert store.read(session.name).revision == "transcript.r5.jsonl"
         assert _file_rows(session, "transcript.r5.jsonl") == [
-            (0.0, "mic", "mic-file-r5-1", "You", "recognized phrase 3"),
+            (0.0, "mic", "mic-file-r5-1", "Mic", "recognized phrase 3"),
             (0.0, "system", "speaker-1", "Alice", "alpha"),
-            (1.0, "mic", "mic-file-r5-1", "You", "recognized phrase 4"),
+            (1.0, "mic", "mic-file-r5-1", "Mic", "recognized phrase 4"),
             (1.5, "system", "speaker-2", "Speaker 2", "charlie"),
         ]
         assert "Dana" not in {row[3] for row in _rows(store, session.name)}
@@ -663,7 +663,7 @@ def test_diarized_source_job_numbers_new_speakers_and_keeps_the_other_source(
     ("source", "kept", "no_speaker"),
     (
         ("system", (0.2, "mic", "you", "You", "bravo"), ("system", "System")),
-        ("mic", (0.0, "system", "speaker-1", "Speaker 1", "alpha"), ("you", "You")),
+        ("mic", (0.0, "system", "speaker-1", "Speaker 1", "alpha"), ("mic", "Mic")),
     ),
 )
 @pytest.mark.parametrize(
@@ -675,7 +675,7 @@ def test_diarized_source_job_numbers_new_speakers_and_keeps_the_other_source(
     ),
     ids=("off", "failed", "unavailable"),
 )
-def test_a_recording_source_job_without_separation_labels_you_or_system(
+def test_a_recording_source_job_without_separation_labels_mic_or_system(
     tmp_path, source, kept, no_speaker, diarize, diarizer
 ):
     session = _recording(tmp_path)

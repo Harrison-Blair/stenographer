@@ -31,14 +31,15 @@ if TYPE_CHECKING:
 LABEL_PREFIXES = {"system": "Speaker", "mic": "Room", "file": "Speaker"}
 # The ``(speaker_id, label)`` of a line with no speaker separation.
 NO_SPEAKER = {
-    "mic": ("you", "You"),
+    "mic": ("mic", "Mic"),
     "system": ("system", "System"),
     "file": ("speaker-1", "Speaker 1"),
 }
 
 
-# The labels stenographer gives; any other label is a name the user gave.
-_DEFAULT_LABEL = re.compile(r"(?:Speaker|Room) [1-9][0-9]*|You|System")
+# The labels stenographer gives; any other label is a name the user gave. Older
+# recordings have ``You`` for microphone lines without speaker separation.
+_DEFAULT_LABEL = re.compile(r"(?:Speaker|Room) [1-9][0-9]*|Mic|You|System")
 
 
 @dataclass(frozen=True)

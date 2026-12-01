@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import queue
 import shutil
 import threading
@@ -143,17 +144,17 @@ def test_rediarize_keeps_a_given_name_and_saves_a_revision(tmp_path):
     assert detail.revision == revision
     assert [(line.source, line.label) for line in detail.lines] == [
         ("system", "Alex"),
-        ("mic", "You"),
+        ("mic", "Room 1"),
     ]
-    assert platform.diarizer.files == [session / "system.flac"]
+    # The microphone pass reads a copy without the echo of the system audio.
+    assert platform.diarizer.files[0] == session / "system.flac"
+    assert len(platform.diarizer.files) == 2
     assert platform.diarizer.closed
     assert (session / "transcript.jsonl").is_file()
 
 
 def _write_room_session(root: Path, *, diarized: bool) -> Path:
     writer = SessionWriter.open(root.parent, datetime(2026, 10, 20, 1, 12, 18, tzinfo=UTC))
-    if diarized:
-        writer.mark_mic_diarized()
     writer.write_audio("mic", np.full(16_000 * 12, 0.1, dtype=np.float32))
     writer.write_audio("system", np.full(16_000 * 12, 0.1, dtype=np.float32))
     writer.append_line(
@@ -163,6 +164,10 @@ def _write_room_session(root: Path, *, diarized: bool) -> Path:
     for start in (2.0, 5.0, 8.0):
         writer.append_line(TranscriptLine(start, start + 2.5, "", "mic", *speaker, "fixture line"))
     writer.close()
+    if diarized:
+        # The record that recordings with microphone separation had before it was always on.
+        metadata = json.loads((writer.path / "session.json").read_text())
+        (writer.path / "session.json").write_text(json.dumps({**metadata, "diarize_mic": True}))
     return writer.path
 
 
@@ -179,7 +184,7 @@ def _jobs(tmp_path, store, diarizer=None):
 TWO_TURNS = (SpeakerSegment(0, 0.0, 4.5), SpeakerSegment(1, 4.5, 12.0))
 
 
-def test_rediarize_labels_mic_lines_as_room_speakers_when_the_session_was_diarized(tmp_path):
+def test_rediarize_labels_mic_lines_as_room_speakers_in_a_session_with_the_old_record(tmp_path):
     sessions_root = tmp_path / "sessions"
     session = _write_room_session(sessions_root, diarized=True)
     store = SessionStore(sessions_root)
@@ -193,10 +198,9 @@ def test_rediarize_labels_mic_lines_as_room_speakers_when_the_session_was_diariz
         ("mic", "room-2", "Room 2"),
         ("mic", "room-2", "Room 2"),
     ]
-    assert detail.diarize_mic is True
 
 
-def test_rediarize_leaves_mic_lines_as_you_in_sessions_without_the_flag(tmp_path):
+def test_rediarize_gives_room_speakers_to_the_you_mic_lines_of_an_old_session(tmp_path):
     sessions_root = tmp_path / "sessions"
     session = _write_room_session(sessions_root, diarized=False)
     store = SessionStore(sessions_root)
@@ -205,13 +209,13 @@ def test_rediarize_leaves_mic_lines_as_you_in_sessions_without_the_flag(tmp_path
     _jobs(tmp_path, store, diarizer).rediarize(session.name)
 
     detail = store.read(session.name)
-    assert [(line.source, line.label) for line in detail.lines] == [
-        ("system", "Speaker 1"),
-        ("mic", "You"),
-        ("mic", "You"),
-        ("mic", "You"),
+    assert [(line.source, line.speaker_id, line.label) for line in detail.lines] == [
+        ("system", "speaker-1", "Speaker 1"),
+        ("mic", "room-1", "Room 1"),
+        ("mic", "room-2", "Room 2"),
+        ("mic", "room-2", "Room 2"),
     ]
-    assert diarizer.files == [session / "system.flac"]
+    assert len(diarizer.files) == 2
 
 
 def test_rediarize_cuts_a_line_where_the_speaker_changes_and_decodes_each_part(tmp_path):
@@ -265,11 +269,9 @@ def test_retranscribe_uses_current_asr_and_saves_new_text_revision(tmp_path):
 
     detail = store.read(session.name)
     assert revision == "transcript.r2.jsonl"
-    # The mic line is decoded first; the system line is decoded with its speaker pass.
-    assert [(line.label, line.text) for line in detail.lines] == [
-        ("Speaker 1", "new phrase 2"),
-        ("You", "new phrase 1"),
-    ]
+    # Each source has a speaker pass; its lines are decoded with that pass.
+    assert [line.label for line in detail.lines] == ["Speaker 1", "Room 1"]
+    assert sorted(line.text for line in detail.lines) == ["new phrase 1", "new phrase 2"]
     assert worker_configs == [(config.asr, "fake-transport")]
     assert workers[0].calls == 2
     assert workers[0].closed
@@ -885,25 +887,43 @@ def test_a_speaker_helper_process_that_cannot_start_degrades_retranscribe_and_re
     assert [line.text for line in detail.lines] == [f"new phrase {n}" for n in (1, 2, 3, 4)]
 
 
-def test_rediarize_refuses_a_recording_with_no_separated_source(tmp_path):
-    sessions_root = tmp_path / "sessions"
-    writer = SessionWriter.open(tmp_path, datetime(2026, 10, 20, 1, 12, 18, tzinfo=UTC))
+def _mic_only_recording(root: Path, *, end_offset: float) -> Path:
+    writer = SessionWriter.open(root, datetime(2026, 10, 20, 1, 12, 18, tzinfo=UTC))
     writer.write_audio("mic", np.full(16_000 * 12, 0.1, dtype=np.float32))
     for start in (2.0, 5.0):
-        writer.append_line(TranscriptLine(start, start + 2.5, "", "mic", "you", "You", "x"))
+        writer.append_line(TranscriptLine(start, start + end_offset, "", "mic", "you", "You", "x"))
     writer.close()
-    session = writer.path
-    store = SessionStore(sessions_root)
+    return writer.path
+
+
+def test_rediarize_separates_a_recording_with_only_you_mic_lines(tmp_path):
+    session = _mic_only_recording(tmp_path, end_offset=2.5)
+    store = SessionStore(tmp_path / "sessions")
+
+    assert SessionJobs.rediarize_refusal(store.read(session.name)) is None
+    _jobs(tmp_path, store, FakeDiarizer(TWO_TURNS)).rediarize(session.name)
+
+    assert [(line.speaker_id, line.label) for line in store.read(session.name).lines] == [
+        ("room-1", "Room 1"),
+        ("room-2", "Room 2"),
+    ]
+
+
+def test_rediarize_refuses_a_recording_with_no_timed_lines(tmp_path):
+    session = _mic_only_recording(tmp_path, end_offset=0.0)
+    store = SessionStore(tmp_path / "sessions")
     diarizer = FakeDiarizer(TWO_TURNS)
 
-    with pytest.raises(ValueError, match="Nothing to re-diarize: mic lines are You"):
+    with pytest.raises(
+        ValueError, match="Nothing to re-diarize: this recording has no timed lines"
+    ):
         _jobs(tmp_path, store, diarizer).rediarize(session.name)
 
+    assert diarizer.files == []
     assert sorted(path.name for path in session.glob("transcript*")) == [
         "transcript.jsonl",
         "transcript.md",
     ]
-    assert diarizer.files == []
 
 
 class SampleWorker:
@@ -1029,17 +1049,6 @@ def test_rediarize_finds_room_speakers_in_cleaned_audio_and_deletes_the_copy(mon
         ("mic", "Room 2", "fixture line"),
         ("mic", "Room 2", "fixture line"),
     ]
-
-
-def test_rediarize_does_not_clean_when_mic_lines_have_no_speaker_separation(monkeypatch, tmp_path):
-    sessions_root = tmp_path / "sessions"
-    session = _write_room_session(sessions_root, diarized=False)
-    store = SessionStore(sessions_root)
-    jobs, cleaned = _cleaning_jobs(monkeypatch, tmp_path, store)
-
-    jobs.rediarize(session.name)
-
-    assert cleaned == []
 
 
 def test_a_job_deletes_the_cleaned_copy_when_it_fails(monkeypatch, tmp_path):

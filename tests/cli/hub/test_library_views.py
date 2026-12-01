@@ -13,11 +13,14 @@ from datetime import timedelta
 import numpy as np
 import pytest
 import soundfile as sf
+from rich.text import Text
+from textual.app import App
+from textual.containers import VerticalScroll
 from textual.widgets import Input, Static
 
 from stenographer.cli.hub.dialogs import QuitConfirm
 from stenographer.cli.hub.export_dialog import ExportDialog
-from stenographer.cli.hub.library_table import LibraryTable
+from stenographer.cli.hub.library_table import LibraryTable, TableRow
 from stenographer.cli.hub.rename_dialog import RenameDialog
 from stenographer.cli.hub.services import HubServices
 from stenographer.cli.hub.session_titles import THREAD_NAME
@@ -132,6 +135,77 @@ async def test_enter_opens_the_session_and_escape_returns_with_the_same_row(tmp_
         assert not screen.opened
         assert screen.selected_id == sessions["live"]
         assert _line_of(app, TITLE).lstrip("│ ").startswith("▶")
+
+
+class _TableApp(App):
+    def compose(self):
+        with VerticalScroll():
+            yield LibraryTable(id="library-list")
+
+
+def _table_row(date: str) -> TableRow:
+    return TableRow(
+        date=date,
+        dur=Text("1:00"),
+        kind="rec",
+        speakers=("Speaker 1",),
+        title=None,
+        size=Text("0 M"),
+        state=Text("live"),
+        glyph=Text(""),
+    )
+
+
+async def test_the_table_takes_each_line_when_a_layout_comes_between_two_updates():
+    """A layout pass between two updates must not keep the height of the first content.
+
+    Textual counts a layout request only when none waits; a layout pass in that window
+    caches the old height. The private calls make that pass occur in a fixed order.
+    """
+    app = _TableApp()
+    async with app.run_test(size=(80, 20)) as pilot:
+        table = app.query_one(LibraryTable)
+        table.set_rows((), None, tier="wide", message=Text("Searching…"))
+        await pilot.pause()
+        assert table.size.height == 1
+        # A layout request now waits on the table.
+        table.set_rows((), None, tier="wide", message=Text("No saved sessions."))
+        app.query_one(VerticalScroll)._clear_arrangement_cache()
+        app.screen._refresh_layout()
+        table.set_rows((_table_row("26 Oct 18:00"), _table_row("25 Oct 18:00")), 0, tier="wide")
+        await pilot.pause()
+        await pilot.pause()
+        assert table.size.height == 5
+        text = _screen_text(app)
+        assert "25 Oct 18:00" in text
+        assert "─" * table.size.width in text
+
+
+WIDE_TITLE = "讨论下一季度软件工程项目进展和人员安排会议记录"
+LONG_TITLE = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda"
+
+
+async def test_a_title_of_wide_characters_keeps_each_line_of_the_next_entry_in_view(tmp_path):
+    root, sessions = _library(tmp_path)
+    store = SessionStore(root)
+    store.set_title(sessions["relabeled"], WIDE_TITLE)
+    store.set_title(sessions["live"], LONG_TITLE)
+    store.delete(sessions["file"])
+    store.delete(sessions["interrupted"])
+    app = make_app(tmp_path, FakeServices(root))
+    async with app.run_test(size=(60, 16)) as pilot:
+        # Not _open: the screen cannot show the line of the wide title whole.
+        await pilot.press("2")
+        screen = app.library_screen
+        await _until(pilot, lambda: len(screen.entries) == 2, "list did not load")
+        await pilot.press("down")
+        await _until(
+            pilot, lambda: screen.detail is not None and screen._detail_id == sessions["live"]
+        )
+        await _until(pilot, lambda: "alpha beta gamma delta" in _screen_text(app))
+        table = screen.query_one("#library-list", LibraryTable)
+        assert table.size.height == 5
+        assert "epsilon zeta" in _screen_text(app)
 
 
 async def test_a_click_on_back_returns_and_show_library_opens_the_session(tmp_path):

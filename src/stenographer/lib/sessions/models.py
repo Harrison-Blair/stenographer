@@ -35,6 +35,5 @@ class SessionDetail:
     lines: tuple[TranscriptLine, ...]
     talk_time: dict[str, float]
     revision: str
-    diarize_mic: bool = False
     # A file session's speaker option; ``None`` for a session older than the record.
     diarize: bool | None = None

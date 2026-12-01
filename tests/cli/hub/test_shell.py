@@ -227,10 +227,10 @@ async def test_shell_open_setting_selects_the_row_and_keeps_unsaved_changes(tmp_
 
         await pilot.press("left")
         assert app.settings_screen.tab == "checks"
-        app.open_setting("live.diarize_mic")
+        app.open_setting("live.echo_filter")
         await pilot.pause()
         assert app.settings_screen.tab == "settings"
-        assert app.config_editor.selected_key == "live.diarize_mic"
+        assert app.config_editor.selected_key == "live.echo_filter"
         assert app.config_editor.dirty
 
         await pilot.press("left")
@@ -302,7 +302,7 @@ def test_shell_session_release_needs_the_owner(tmp_path):
         ("hotkey.binding", "enter", "input hotkey.binding"),
         ("audio.input_device", "enter", "Microphone"),
         ("asr.idle_unload_seconds", "enter", "input asr.idle_unload_seconds"),
-        ("live.diarize_mic", "enter", "toggled live.diarize_mic"),
+        ("live.echo_filter", "enter", "toggled live.echo_filter"),
         (None, "r", "probe"),
     ],
 )
@@ -330,7 +330,7 @@ async def test_shell_settings_tab_keys_reach_the_active_tab(tmp_path, setting, k
             assert isinstance(app.screen.focused, Input)
             assert app.settings_screen.editing == expected.removeprefix("input ")
         elif expected.startswith("toggled "):
-            assert app.config_editor.config.live.diarize_mic is True
+            assert app.config_editor.config.live.echo_filter is False
         else:
             assert isinstance(app.screen, ChoiceDialog)
             assert app.screen.dialog_title == expected

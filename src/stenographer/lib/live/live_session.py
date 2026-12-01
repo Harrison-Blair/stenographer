@@ -75,7 +75,6 @@ class LiveSession:
         mic: bool = True,
         system: bool = True,
         device: str | int | None = None,
-        diarize_mic: bool = False,
         echo_filter: bool = False,
         platform: Platform | None = None,
         monotonic: Callable[[], float] | None = None,
@@ -87,12 +86,8 @@ class LiveSession:
         self._started_at = datetime.now(UTC)
         data_dir = self._platform.data_dir(os.environ, Path.home())
         self._writer = SessionWriter.open(data_dir, self._started_at)
-        if diarize_mic:
-            self._writer.mark_mic_diarized()
         vad_model = vad_model_path()
         self._worker = Worker(cfg.asr, transport=self._platform.asr_transport())
-        # System speakers are always separated; mic speakers only with diarize_mic.
-        self._separated = {"mic": diarize_mic, "system": True}
         # Removes the system audio that the microphone hears, for the transcript only.
         self._echo = EchoFilter() if echo_filter else None
         self._diarizer = self._platform.speaker_diarizer()
@@ -567,7 +562,7 @@ class LiveSession:
             )
 
     def _open_stream(self, source: str) -> None:
-        if not self._separated[source] or source in self._streams:
+        if source in self._streams:
             return
         with self._lock:
             if self._speaker_issue is not None:

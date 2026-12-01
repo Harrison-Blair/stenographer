@@ -38,7 +38,7 @@ def test_defaults_match_spec():
     assert d.feedback.sound_pack == "minimal-ui"
     assert d.analytics == AnalyticsConfig(True)
     assert d.delivery == DeliveryConfig(True, True)
-    assert d.live == LiveConfig(diarize_mic=False, echo_filter=True)
+    assert d.live == LiveConfig(echo_filter=True)
 
 
 #: An ASR section as a Whisper-era release wrote it, with every removed key.
@@ -197,7 +197,6 @@ def test_empty_string_is_unset(tmp_path):
             "delivery",
             {"copy_original": False, "restore_clipboard": False},
         ),
-        ("[stenographer.live]\ndiarize_mic = true", "live", {"diarize_mic": True}),
         ("[stenographer.live]\necho_filter = false", "live", {"echo_filter": False}),
     ],
 )
@@ -219,6 +218,20 @@ def test_old_config_inherits_defaults_without_rewriting(tmp_path):
     assert path.read_text() == content
 
 
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_a_removed_diarize_mic_key_loads_as_ignored_text(tmp_path, value):
+    path = tmp_path / "config.toml"
+    content = f"[stenographer.live]\ndiarize_mic = {value}\necho_filter = false\n"
+    path.write_text(content)
+    defaults = Config.defaults()
+
+    loaded = Config.load(path)
+
+    assert loaded == replace(defaults, live=replace(defaults.live, echo_filter=False))
+    assert "diarize_mic" not in asdict(loaded.live)
+    assert path.read_text() == content
+
+
 @pytest.mark.parametrize(
     ("toml_text", "key"),
     [
@@ -236,10 +249,6 @@ def test_old_config_inherits_defaults_without_rewriting(tmp_path):
             ]
         ],
         ("[stenographer]\ndelivery = 1", "delivery"),
-        *[
-            (f"[stenographer.live]\n{line}", "live.diarize_mic")
-            for line in ('diarize_mic = "yes"', "diarize_mic = 1")
-        ],
         *[
             (f"[stenographer.live]\n{line}", "live.echo_filter")
             for line in ('echo_filter = "no"', "echo_filter = 0")
@@ -295,7 +304,7 @@ def test_default_template_documents_the_live_section(tmp_path):
     text = p.read_text()
 
     assert "[stenographer.live]" in text
-    assert "diarize_mic = false" in text
+    assert "diarize_mic" not in text
     assert "echo_filter = true" in text
     assert Config.load(p).live == LiveConfig()
 

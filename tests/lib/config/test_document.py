@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import pytest
 import tomlkit
@@ -336,12 +336,29 @@ def test_render_round_trips_delivery_settings_through_the_preservation_layer(tmp
 
 def test_render_round_trips_live_settings_through_the_preservation_layer(tmp_path):
     defaults = Config.defaults()
-    reviewed = replace(defaults, live=replace(defaults.live, diarize_mic=True))
+    reviewed = replace(defaults, live=replace(defaults.live, echo_filter=False))
 
     rendered = _load_document(tmp_path, PRESERVATION_FIXTURE).render(reviewed)
 
     assert "# hand-written preface" in rendered
     assert "# keep this inline comment" in rendered
     assert "[stenographer.live]" in rendered
-    assert "diarize_mic = true" in rendered
+    assert "echo_filter = false" in rendered
     assert Config.loads(rendered) == reviewed
+
+
+@pytest.mark.parametrize("value", ["true", "false"])
+def test_a_save_of_another_setting_keeps_a_removed_diarize_mic_line(tmp_path, value):
+    content = f"[stenographer.live]\ndiarize_mic = {value} # old setting\n"
+    document = _load_document(tmp_path, content)
+    defaults = Config.defaults()
+    reviewed = replace(defaults, live=replace(defaults.live, echo_filter=False))
+
+    result = document.save(reviewed)
+
+    saved = (tmp_path / "config.toml").read_text(encoding="utf-8")
+    assert result.changed
+    assert f"diarize_mic = {value} # old setting" in saved
+    assert "echo_filter = false" in saved
+    assert Config.loads(saved) == reviewed
+    assert "diarize_mic" not in asdict(Config.loads(saved).live)

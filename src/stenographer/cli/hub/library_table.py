@@ -133,6 +133,7 @@ class LibraryTable(Static):
     LibraryTable {
         height: auto;
         text-wrap: nowrap;
+        text-overflow: clip;
     }
     """
 
@@ -155,10 +156,18 @@ class LibraryTable(Static):
         self.selected_index = selected_index
         self.tier = tier
         self.message = message
-        update_changed(self, self.table_text(self.size.width))
+        self._show(self.table_text(self.size.width))
 
     def on_resize(self) -> None:
-        update_changed(self, self.table_text(self.size.width))
+        self._show(self.table_text(self.size.width))
+
+    def _show(self, text: Text) -> None:
+        update_changed(self, text)
+        # Textual counts a layout request only when none waits, and caches the height under
+        # that count: a layout pass between two updates keeps the old height. The height in
+        # the styles is part of that cache key. Each text line takes one screen row: no wrap,
+        # and a clip in place of a fold.
+        self.styles.height = len(text.plain.split("\n"))
 
     @staticmethod
     def heading(tier: str, width: int) -> Text:
