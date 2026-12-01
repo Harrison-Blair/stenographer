@@ -304,12 +304,14 @@ async def test_library_list_row_click_selects_after_the_list_scrolled(tmp_path):
             await pilot.press("down")
         await pilot.pause()
         scroll = app.screen.query_one("#library-list-scroll")
-        # Each entry is two lines tall; the view shows the last entry at its bottom.
+        # Each entry is two lines and a rule; the view shows the last entry at its bottom.
         top = int(scroll.scroll_y)
         assert top > 0
-        await pilot.click("#library-list-scroll", offset=(4, 0))
+        # Click the first entry line in view; the line at the top can be a rule.
+        y = 1 if top % 3 == 2 else 0
+        await pilot.click("#library-list-scroll", offset=(4, y))
         await pilot.pause()
-        assert library.selected_id == library.entries[top // 2].entry_id
+        assert library.selected_id == library.entries[(top + y) // 3].entry_id
 
 
 async def test_library_rename_changes_every_speaker_with_that_name_in_one_revision(tmp_path):

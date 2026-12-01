@@ -211,7 +211,23 @@ transcribing, its audio file ends at the failure, and the recording still saves
 its transcript. Press `r` (or click `[r] Rename…`) to open the Rename speaker dialog:
 choose the speaker, type the new name, and press `enter` (or click `[enter] Rename`); `escape` cancels. During a recording, the
 rename changes the live labels. On a saved session, the rename writes a new
-transcript revision of that session.
+transcript revision of that session. The dialog opens on the first speaker of
+its list without a name: a label `Speaker N` or `Room N` (`You` and `System`
+do not count). When every speaker has a name, it opens on the first speaker.
+Library's Rename does the same.
+
+Each speaker has one colour in the speaker bar, the transcript (mixed and
+split), and the list of the Rename dialog. The speakers take the colours of a
+16-colour palette in the order of their first line, microphone and system
+speakers together; `You`, `System`, and `Room N` take the next colour as any
+speaker does, and the 17th speaker starts the palette again. A later speaker
+does not change the colours of the speakers before it. Speakers that share a
+name show the colour of the first of them. A speaker with a name of its own
+shows the colour of its own place in the order of first lines; each speaker
+keeps its place, also while it shares a name. So a rename changes a colour only
+when it makes two speakers share a name or ends that. A rename of a speaker that
+shares no name, to a name that no other speaker has, changes no colour. The open
+session in Library uses the same colours.
 
 Both sources record through a `pw-record` child process. A source that delivers
 no audio for 5 seconds while it runs shows `! mic no audio` or
@@ -348,7 +364,10 @@ network behavior.
 ## Library
 
 Library is one table of saved recordings, file sessions, and file jobs that are
-not finished, newest first. Each entry is two lines tall. Press `enter` to open
+not finished, newest first. Each entry is two lines tall, and a dim rule sits
+between two entries, so an entry takes three lines and the last entry two. A
+click on either line of an entry selects it; a click on a rule selects nothing.
+A page of `pageup` and `pagedown` is the number of entries that fit. Press `enter` to open
 the selected entry on the full screen; press `escape` to return to the table
 with the same entry selected. The table scrolls to keep the selected entry in
 view.
@@ -419,7 +438,7 @@ The action keys act on the selected entry in the table and in the open session:
 | `p` | Play or stop the session audio with `pw-play`. A file session plays its source file. On another session, `p` stops the audio that plays and starts that session. A notice shows when the player exits with an error. |
 | `e` | Edit the title of the session. An empty title removes the title. |
 | `g` | Generate a title with the Refine model. See [Titles](#titles). |
-| `r` | Rename a speaker of the session. Speakers that share a name are one row, and all of them get the new name. |
+| `r` | Rename a speaker of the session. Speakers that share a name are one row, and all of them get the new name. The dialog opens on the first speaker without a name, as on [Record](#record). |
 | `d` | Re-diarize the session. This also needs the speech model. A file session cannot: use Re-transcribe. A recording without separated speakers (no system lines, and mic lines recorded as `You`) cannot either. |
 | `t` | Re-transcribe the session. A source with speaker separation also gets its speakers again, so labels can change. |
 | `x` | Export the transcript. |

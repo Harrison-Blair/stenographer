@@ -26,7 +26,6 @@ from stenographer.cli.hub.widgets.status_token import StatusToken
 from stenographer.cli.hub.widgets.transcript_line import TranscriptLine, TranscriptRows
 from stenographer.cli.hub.widgets.update_changed import update_changed
 from stenographer.cli.shared.no_background_css import NO_BACKGROUND_CSS
-from stenographer.cli.shared.speaker_colors import speaker_color
 from stenographer.lib.config.defaults import default_toml
 from stenographer.lib.live.transcript_line import TranscriptLine as LiveLine
 from tests.cli.hub.support import IdleServices, make_app
@@ -252,11 +251,9 @@ _TRANSCRIPT_LINE = LiveLine(1.0, 2.0, "", "system", "speaker-1", "Ann", "alpha b
 
 @pytest.mark.parametrize("layout", ["mixed", "split"])
 def test_transcript_row_renders_like_its_table_at_each_width(layout):
-    ids = ("speaker-1",)
-    row = TranscriptRows().rows((_TRANSCRIPT_LINE,), ids, layout=layout)[0]
-    color = speaker_color("speaker-1", ids, source="system")
+    row = TranscriptRows().rows((_TRANSCRIPT_LINE,), {"speaker-1": "#afff00"}, layout=layout)[0]
     table = TranscriptLine.row(
-        1.0, "Ann", "alpha bravo " * 12, color=color, source="system", layout=layout
+        1.0, "Ann", "alpha bravo " * 12, color="#afff00", source="system", layout=layout
     )
     for width in (120, 40, 120):
         assert _segments(width, row) == _segments(width, table)
@@ -265,25 +262,17 @@ def test_transcript_row_renders_like_its_table_at_each_width(layout):
 def test_transcript_rows_reuse_only_a_row_with_the_same_line_and_color():
     rows = TranscriptRows()
     second = LiveLine(3.0, 4.0, "", "mic", "you", "You", "charlie")
-    first_row = rows.rows((_TRANSCRIPT_LINE,), ("speaker-1",))[0]
-    assert rows.rows((_TRANSCRIPT_LINE, second), ("speaker-1",))[0] is first_row
+    colors = {"speaker-1": "#5fd7ff", "you": "#afff00"}
+    first_row = rows.rows((_TRANSCRIPT_LINE,), colors)[0]
+    assert rows.rows((_TRANSCRIPT_LINE, second), colors)[0] is first_row
 
-    other_order = ("speaker-2", "speaker-1")
-    assert speaker_color("speaker-1", other_order) != speaker_color("speaker-1", ("speaker-1",))
-    recolored = rows.rows((_TRANSCRIPT_LINE,), other_order)[0]
-    expected = TranscriptLine.row(
-        1.0,
-        "Ann",
-        "alpha bravo " * 12,
-        color=speaker_color("speaker-1", other_order, source="system"),
-        source="system",
-    )
+    recolored = rows.rows((_TRANSCRIPT_LINE,), {"speaker-1": "#ff00ff"})[0]
+    assert recolored is not first_row
+    expected = TranscriptLine.row(1.0, "Ann", "alpha bravo " * 12, color="#ff00ff", source="system")
     assert _segments(80, recolored) == _segments(80, expected)
 
     renamed = replace(_TRANSCRIPT_LINE, label="Bea")
-    assert "Bea" in "".join(
-        text for text, _ in _segments(80, rows.rows((renamed,), ("speaker-1",))[0])
-    )
+    assert "Bea" in "".join(text for text, _ in _segments(80, rows.rows((renamed,), colors)[0]))
 
 
 async def test_update_changed_shows_a_new_style_and_skips_identical_content():

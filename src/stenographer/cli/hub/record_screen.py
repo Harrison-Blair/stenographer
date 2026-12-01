@@ -28,7 +28,7 @@ from stenographer.cli.hub.widgets.status_token import StatusToken
 from stenographer.cli.hub.widgets.tier import tier_for
 from stenographer.cli.hub.widgets.transcript_line import TranscriptRows
 from stenographer.cli.hub.widgets.update_changed import update_changed
-from stenographer.cli.shared.speaker_colors import speaker_color
+from stenographer.cli.shared.speaker_colors import speaker_colors
 from stenographer.cli.shared.transcript_scroll import TranscriptScroll
 from stenographer.lib.logging.pipeline import fmt_event, log_failure
 from stenographer.lib.sessions.reader import session_started_at
@@ -461,7 +461,6 @@ class RecordScreen(HubScreen):
         if key == self._transcript_key:
             return
         self._transcript_key = key
-        speaker_ids = tuple(speaker_id for speaker_id, _label, _seconds in speakers)
         layout = "split" if self.split else "mixed"
         rows: list = []
         if self.split:
@@ -475,7 +474,7 @@ class RecordScreen(HubScreen):
                 Text("SYSTEM", style="bold #ffaf5f"),
             )
             rows.append(header)
-        rows.extend(self._rows.rows(lines, speaker_ids, layout=layout))
+        rows.extend(self._rows.rows(lines, speaker_colors(lines), layout=layout))
         if marker is not None:
             rows.append(Text(f"── {marker} ──", style="#6ee69a", no_wrap=True))
         self.query_one("#transcript", TranscriptScroll).update_content(Group(*rows))
@@ -530,10 +529,9 @@ class RecordScreen(HubScreen):
     def _speaker_items(self, session, lines: tuple, speakers: tuple) -> tuple[Text, ...]:
         """Return one ``label time`` item per speaker, then the warnings of the session."""
         items: list[Text] = []
-        sources = {line.speaker_id: line.source for line in lines}
-        speaker_ids = tuple(speaker_id for speaker_id, _label, _seconds in speakers)
+        colors = speaker_colors(lines)
         for speaker_id, label, seconds in speakers:
-            color = speaker_color(speaker_id, speaker_ids, source=sources.get(speaker_id))
+            color = colors[speaker_id]
             item = Text()
             item.append(label, style=f"bold {color}")
             item.append(f" {Clock.talk_time(seconds):>{_TALK_TIME_SLOT}}")
@@ -765,7 +763,10 @@ class RecordScreen(HubScreen):
             if not speakers:
                 app.notify("No speakers are available to rename.")
                 return
-            app.push_screen(RenameDialog(speakers), lambda result: self._rename_live(live, result))
+            colors = speaker_colors(self._transcript_data(live)[0])
+            app.push_screen(
+                RenameDialog(speakers, colors), lambda result: self._rename_live(live, result)
+            )
             return
         saved = self.saved_session
         if saved is None or self.record_state() != "saved":
@@ -774,15 +775,15 @@ class RecordScreen(HubScreen):
         if app.is_busy(session_id):
             app.notify("session busy")
             return
+        lines = self._lines(saved)
         speakers = tuple(
-            (speaker_id, label)
-            for speaker_id, label, _seconds in self._speaker_rows(self._lines(saved))
+            (speaker_id, label) for speaker_id, label, _seconds in self._speaker_rows(lines)
         )
         if not speakers:
             app.notify("No speakers are available to rename.")
             return
         app.push_screen(
-            RenameDialog(speakers),
+            RenameDialog(speakers, speaker_colors(lines)),
             lambda result: self._rename_saved(session_id, result),
         )
 

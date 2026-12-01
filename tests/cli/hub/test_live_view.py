@@ -12,7 +12,6 @@ from textual.widget import Widget
 from textual.widgets import Input, Select, Static
 
 from stenographer.cli.hub.app import HubApp
-from stenographer.cli.hub.rename_dialog import RenameDialog
 from stenographer.cli.hub.widgets.clock import Clock
 from stenographer.lib.live.transcript_line import TranscriptLine
 from tests.cli.hub.support import _has_split_header, _screen_text, make_app
@@ -26,7 +25,7 @@ class FakeSession:
             TranscriptLine(2.0, 2.5, "wall", "system", "speaker-2", "Speaker 2", "system words"),
             TranscriptLine(1.0, 1.5, "wall", "mic", "you", "You", "mic words"),
         ]
-        self.speakers = (("speaker-1", "Speaker 1"), ("speaker-2", "Speaker 2"))
+        self.speakers = (("speaker-2", "Speaker 2"),)
         self.source_states = {"mic": "on", "system": "on"}
         self.levels_dbfs = {"mic": -20.0, "system": -30.0}
         self.meter_floor_dbfs = -70.0
@@ -281,11 +280,12 @@ async def test_live_speaker_colors_are_distinct_stable_and_used_in_rename_choice
         ("speaker-2", "Speaker 2"),
         ("speaker-3", "Speaker 3"),
     )
+    # The palette in the order of each speaker's first line: Speaker 1 talks first.
     expected_colors = {
-        "You": "#5fd7ff",
-        "Speaker 1": "#ffaf5f",
-        "Speaker 2": "#d787ff",
-        "Speaker 3": "#87d787",
+        "You": "#afff00",
+        "Speaker 1": "#5fd7ff",
+        "Speaker 2": "#87af5f",
+        "Speaker 3": "#87ffd7",
     }
     async with app.run_test(size=(150, 45)) as pilot:
         await pilot.pause()
@@ -306,7 +306,7 @@ async def test_live_speaker_colors_are_distinct_stable_and_used_in_rename_choice
             assert segment.style.color == mixed_styles[label]
             assert segment.style.bgcolor is None or segment.style.bgcolor.is_default
 
-        app.push_screen(RenameDialog(session.speakers))
+        await pilot.press("v", "r")
         await pilot.pause()
         select = app.screen.query_one("#speaker-select", Select)
         select.focus()

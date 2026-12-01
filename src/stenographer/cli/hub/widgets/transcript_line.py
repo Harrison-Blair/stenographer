@@ -9,10 +9,9 @@ from rich.table import Table
 from rich.text import Text
 
 from stenographer.cli.hub.widgets.clock import Clock
-from stenographer.cli.shared.speaker_colors import speaker_color
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from rich.console import Console, ConsoleOptions, RenderResult
 
@@ -75,13 +74,13 @@ class TranscriptRows:
         self._rows: dict[tuple, _RenderedRow] = {}
 
     def rows(
-        self, lines: Iterable, speaker_ids: tuple[str, ...], *, layout: str = "mixed"
+        self, lines: Iterable, colors: Mapping[str, str], *, layout: str = "mixed"
     ) -> list[_RenderedRow]:
-        """Return one row per line; forget the rows of lines that are gone."""
+        """Return one row per line in its speaker's color; forget rows of lines that are gone."""
         kept: dict[tuple, _RenderedRow] = {}
         rows = []
         for line in lines:
-            color = speaker_color(line.speaker_id, speaker_ids, source=line.source)
+            color = colors[line.speaker_id]
             key = (line, color, layout)
             row = kept.get(key) or self._rows.get(key)
             if row is None:

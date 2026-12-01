@@ -148,7 +148,7 @@ async def test_hub_sections_and_dialogs_do_not_paint_backgrounds(tmp_path):
         _painted_backgrounds(app, "Config dialog", errors)
         await pilot.press("escape")
 
-        app.push_screen(RenameDialog(FakeSession.speakers))
+        app.push_screen(RenameDialog(FakeSession.speakers, {"speaker-1": "#5fd7ff"}))
         await pilot.pause()
         _painted_backgrounds(app, "Speaker dialog", errors)
         select = app.screen.query_one("#speaker-select")
@@ -166,7 +166,7 @@ def test_blank_input_cursor_is_accent_underlined_without_a_fill(tmp_path):
 
     async def exercise():
         async with app.run_test(size=(120, 36)) as pilot:
-            app.push_screen(RenameDialog(FakeSession.speakers))
+            app.push_screen(RenameDialog(FakeSession.speakers, {"speaker-1": "#5fd7ff"}))
             await pilot.pause()
             input_widget = app.screen.query_one("#speaker-name", Input)
             input_widget.focus()

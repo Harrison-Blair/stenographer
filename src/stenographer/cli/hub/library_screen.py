@@ -24,7 +24,7 @@ from stenographer.cli.hub.dialogs import QuitConfirm
 from stenographer.cli.hub.doctor_view import DOCTOR_STATE_GLYPHS
 from stenographer.cli.hub.export_dialog import ExportDialog
 from stenographer.cli.hub.hub_screen import HubScreen
-from stenographer.cli.hub.library_table import GENERATING, LibraryTable, TableRow
+from stenographer.cli.hub.library_table import GENERATING, ROW_PITCH, LibraryTable, TableRow
 from stenographer.cli.hub.rename_dialog import RenameDialog
 from stenographer.cli.hub.title_dialog import TitleDialog
 from stenographer.cli.hub.transcribe_dialog import TranscribeDialog
@@ -37,7 +37,7 @@ from stenographer.cli.hub.widgets.speaker_bar import SpeakerBar
 from stenographer.cli.hub.widgets.status_token import StatusToken
 from stenographer.cli.hub.widgets.transcript_line import TranscriptRows
 from stenographer.cli.hub.widgets.update_changed import update_changed
-from stenographer.cli.shared.speaker_colors import speaker_color
+from stenographer.cli.shared.speaker_colors import speaker_colors
 from stenographer.cli.shared.transcript_scroll import TranscriptScroll
 from stenographer.lib.logging.pipeline import fmt_event, log_failure
 from stenographer.lib.sessions.jobs import SessionJobs
@@ -375,7 +375,9 @@ class LibraryScreen(HubScreen):
         if self.opened:
             super().action_scroll_page(offset)
         else:
-            page = max(1, self.query_one("#library-list-scroll").size.height // 2)
+            # The last entry in view needs no rule under it.
+            height = self.query_one("#library-list-scroll").size.height
+            page = max(1, (height + 1) // ROW_PITCH)
             self._move_to(offset * page, clamp=True)
 
     def action_scroll_home(self) -> None:
@@ -449,7 +451,7 @@ class LibraryScreen(HubScreen):
 
     def _show_row(self, index: int) -> None:
         self.query_one("#library-list-scroll", VerticalScroll).scroll_to_region(
-            Region(0, index * 2, 1, 2), animate=False, immediate=True
+            Region(0, index * ROW_PITCH, 1, 2), animate=False, immediate=True
         )
 
     def on_resize(self) -> None:
@@ -600,12 +602,10 @@ class LibraryScreen(HubScreen):
 
     def _speaker_items(self, detail: SessionDetail) -> tuple[Text, ...]:
         ids = self._speaker_ids(detail)
+        colors = speaker_colors(detail.lines)
         items: list[Text] = []
         for label in detail.summary.speakers:
-            speaker_id = ids[label]
-            color = speaker_color(
-                speaker_id, tuple(ids.values()), source=self._source_of(detail, label)
-            )
+            color = colors[ids[label]]
             item = Text()
             item.append(label, style=f"bold {color}")
             item.append(f" {Clock.talk_time(max(0, detail.talk_time[label])):>{_TALK_TIME_SLOT}}")
@@ -618,10 +618,6 @@ class LibraryScreen(HubScreen):
         for line in detail.lines:
             ids.setdefault(line.label, line.speaker_id)
         return ids
-
-    @staticmethod
-    def _source_of(detail: SessionDetail, label: str) -> str | None:
-        return next((line.source for line in detail.lines if line.label == label), None)
 
     def _play_label(self, entry: LibraryEntry) -> str:
         """Return ``▶ Play`` or ``■ Stop`` and, in the wide and medium tiers, the position."""
@@ -748,8 +744,7 @@ class LibraryScreen(HubScreen):
         if key == self._transcript_key and place == "keep":
             return
         self._transcript_key = key
-        ids = tuple(dict.fromkeys(line.speaker_id for line in lines))
-        rows: list = self._rows.rows(lines, ids)
+        rows: list = self._rows.rows(lines, speaker_colors(lines))
         failed = entry.summary is None and entry.job.state in _FAILED_JOB_STATES
         if message and (not rows or failed):
             rows.insert(0, Text(message, style=_DIM))
@@ -1214,7 +1209,10 @@ class LibraryScreen(HubScreen):
             app.notify("This session has no speaker to rename.", severity="warning")
             return
         app.push_screen(
-            RenameDialog(tuple((speaker_id, label) for label, speaker_id in speakers)),
+            RenameDialog(
+                tuple((speaker_id, label) for label, speaker_id in speakers),
+                speaker_colors(detail.lines),
+            ),
             partial(self._rename, entry.entry_id),
         )
 

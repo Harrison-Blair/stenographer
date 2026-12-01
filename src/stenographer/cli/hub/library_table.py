@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The Library table: one entry on two lines, columns by size tier."""
+"""The Library table: one entry on two lines, a rule between entries, columns by size tier."""
 
 from __future__ import annotations
 
@@ -15,8 +15,11 @@ from stenographer.cli.hub.widgets.update_changed import update_changed
 
 _ACCENT_BOLD = "bold #5fd7ff"
 _DIM = "#8b93a1"
+_RULE = "#3a4150"
 _MARKER = 2
 ELLIPSIS = "…"
+# The lines from the top of one entry to the top of the next: two lines and a rule.
+ROW_PITCH = 3
 GENERATING = "generating…"
 
 
@@ -123,7 +126,8 @@ def _flow(tokens: list[str], width: int) -> list[str]:
 
 
 class LibraryTable(Static):
-    """Show each entry on two lines; a click selects an entry and posts ``RowSelected``."""
+    """Show each entry on two lines with a rule between entries; a click on an entry posts
+    ``RowSelected``."""
 
     DEFAULT_CSS = """
     LibraryTable {
@@ -171,6 +175,8 @@ class LibraryTable(Static):
         text = Text(no_wrap=True)
         for index, row in enumerate(self.rows):
             if index:
+                text.append("\n")
+                text.append("─" * width, style=_RULE)
                 text.append("\n")
             first, second = self._row_lines(row, width, selected=index == self.selected_index)
             text.append_text(first)
@@ -240,6 +246,6 @@ class LibraryTable(Static):
         return texts[0], texts[1]
 
     def on_click(self, event: events.Click) -> None:
-        index = event.y // 2
-        if 0 <= index < len(self.rows):
+        index, line = divmod(event.y, ROW_PITCH)
+        if line < 2 and 0 <= index < len(self.rows):
             self.post_message(RowSelected(self, index))

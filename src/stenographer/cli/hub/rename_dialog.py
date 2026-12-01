@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+import re
+from typing import TYPE_CHECKING, ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
@@ -12,6 +13,20 @@ from textual.widgets import Input, Label
 
 from stenographer.cli.hub.speaker_select import SpeakerSelect
 from stenographer.cli.hub.widgets.dialog import Dialog
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+# A label that stenographer numbered (see ``LABEL_PREFIXES``): the speaker has no name yet.
+_UNNAMED = re.compile(r"(?:Speaker|Room) [1-9][0-9]*")
+
+
+def first_unnamed(speakers: tuple[tuple[str, str], ...]) -> str:
+    """Return the ID of the first speaker without a name, else of the first speaker. PURE."""
+    return next(
+        (speaker_id for speaker_id, label in speakers if _UNNAMED.fullmatch(label)),
+        speakers[0][0],
+    )
 
 
 class RenameDialog(Dialog[tuple[str, str] | None]):
@@ -35,17 +50,23 @@ class RenameDialog(Dialog[tuple[str, str] | None]):
     }
     """
 
-    def __init__(self, speakers: tuple[tuple[str, str], ...]) -> None:
+    def __init__(
+        self,
+        speakers: tuple[tuple[str, str], ...],
+        colors: Mapping[str, str],
+    ) -> None:
         super().__init__("Rename speaker")
         self._speakers = speakers
+        self._colors = colors
 
     def compose_body(self) -> ComposeResult:
         with Horizontal(classes="rename-row"):
             yield Label("Speaker")
             yield SpeakerSelect(
                 self._speakers,
+                self._colors,
                 prompt="Choose a speaker",
-                value=self._speakers[0][0],
+                value=first_unnamed(self._speakers),
                 id="speaker-select",
             )
         with Horizontal(classes="rename-row"):
