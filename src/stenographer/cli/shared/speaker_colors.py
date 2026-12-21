@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from stenographer.lib.live.transcript_line import transcript_order
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -38,7 +40,7 @@ def speaker_colors(lines: Iterable) -> dict[str, str]:
     a speaker whose label is its own again shows the color of that place.
     """
     labels: dict[str, str] = {}
-    for line in sorted(lines, key=lambda line: line.start):
+    for line in sorted(lines, key=transcript_order):
         labels[line.speaker_id] = line.label
     by_label: dict[str, str] = {}
     colors: dict[str, str] = {}

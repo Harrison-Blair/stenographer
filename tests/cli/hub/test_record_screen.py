@@ -31,6 +31,7 @@ from tests.lib.platform.support import NullProcessCounters
 
 MIC_BYTES = 88 * 1024 * 1024
 SYSTEM_BYTES = 209_716
+FAIL = "\N{MULTIPLICATION SIGN}"
 
 
 class FakeLiveSession:
@@ -1041,6 +1042,201 @@ async def test_record_transcript_data_follows_lines_and_speakers(tmp_path):
         await pilot.pause()
         assert "Renamed" in _speaker_bar(app)
         session.release.set()
+
+
+def _capture_services(tmp_path, rig):
+    config = Config.defaults()
+    return HubServices(
+        replace(config, refine=replace(config.refine, enabled=False)),
+        FakePlatform(tmp_path),
+        session_factory=lambda *args, **kwargs: rig.session,
+    )
+
+
+async def test_record_badge_waits_for_capture_start_before_signalling_success_or_failure(
+    tmp_path, monkeypatch
+):
+    from tests.lib.live.test_live_session import _make_session
+
+    rig = _make_session(monkeypatch, tmp_path, start=False)
+    ready = threading.Event()
+    rig.worker.warmup = lambda: ready.wait(5)
+    services = _capture_services(tmp_path, rig)
+    app = _app(tmp_path, services)
+    async with app.run_test(size=(100, 26)) as pilot:
+        try:
+            await pilot.press("space")
+            await _until(pilot, lambda: services.recording)
+            app.refresh_view()
+            await pilot.pause()
+            assert "Starting recording..." in _screen_text(app)
+            label = app.screen.query_one("#nav-record", HubButton).label
+            assert str(label).split() == ["▶", "1", "Record"]
+            ready.set()
+            await _until(pilot, lambda: "Record ●" in _screen_text(app))
+        finally:
+            ready.set()
+            rig.session.stop()
+
+
+@pytest.mark.parametrize("resume", [False, True])
+async def test_record_badge_during_a_slow_system_audio_check(tmp_path, monkeypatch, resume):
+    from tests.lib.live.test_live_session import _make_session
+
+    rig = _make_session(monkeypatch, tmp_path, start=False, system=resume, mic=not resume)
+    checking = threading.Event()
+    ready = threading.Event()
+
+    def check_output():
+        checking.set()
+        ready.wait(5)
+        return True, None
+
+    app = _app(tmp_path, _capture_services(tmp_path, rig))
+    async with app.run_test(size=(100, 26)) as pilot:
+        try:
+            await pilot.press("space")
+            await _until(pilot, lambda: "Record ●" in _screen_text(app))
+            if resume:
+                await pilot.press("space")
+                await _until(pilot, lambda: "Ⅱ PAUSED" in _screen_text(app))
+            rig.system.available = check_output
+            await pilot.press("space" if resume else "s")
+            await _until(pilot, checking.is_set)
+            app.refresh_view()
+            await pilot.pause()
+            # The mic keeps recording during a toggle. On a system-only resume,
+            # the check is still pending and no input has failed.
+            assert ("Record …" if resume else "Record ●") in _screen_text(app)
+            ready.set()
+            await _until(pilot, lambda: "● REC" in _screen_text(app))
+        finally:
+            ready.set()
+            await _until(pilot, lambda: app.activity_status is None)
+            rig.session.stop()
+
+
+@pytest.mark.parametrize("failure", ["unavailable", "exception", "callback"])
+def test_hub_rejects_empty_start_and_releases_resources(tmp_path, monkeypatch, failure):
+    from stenographer.lib.platform.errors import MicCaptureError
+    from tests.lib.live.test_live_session import _make_session
+
+    rig = _make_session(
+        monkeypatch,
+        tmp_path,
+        mic=failure != "unavailable",
+        start=False,
+        availability=(False, "no link inspector"),
+    )
+
+    def fail(target, on_block):
+        if failure == "exception":
+            raise MicCaptureError("missing microphone")
+        on_block(MicCaptureError("missing microphone"))
+
+    rig.recorder.start = fail
+    services = _capture_services(tmp_path, rig)
+    try:
+        with pytest.raises(RuntimeError, match="no link inspector"):
+            services.start_recording()
+        assert not services.recording
+        assert rig.worker.stopped and rig.diarizer.closed
+        assert not rig.session.path.exists()
+        assert not services.session_store.list_sessions()
+    finally:
+        rig.session.stop()
+
+    retry = _make_session(monkeypatch, tmp_path, start=False, mic=False)
+    services = _capture_services(tmp_path, retry)
+    services.start_recording()
+    retry.system.emit(1)
+    services.stop_recording()
+    assert len(services.session_store.list_sessions()) == 1
+
+
+def test_rejected_start_preserves_audio_received_before_the_error(tmp_path, monkeypatch):
+    from stenographer.lib.platform.errors import MicCaptureError
+    from tests.lib.live.test_live_session import _make_session
+
+    rig = _make_session(monkeypatch, tmp_path, system=False, start=False)
+
+    def short_capture(target, on_block):
+        on_block(np.ones(512, np.float32))
+        on_block(MicCaptureError("microphone lost"))
+
+    rig.recorder.start = short_capture
+    services = _capture_services(tmp_path, rig)
+    try:
+        with pytest.raises(RuntimeError, match="microphone lost"):
+            services.start_recording()
+        assert (rig.session.path / "mic.flac").stat().st_size > 0
+        assert services.session_store.read(rig.session.path.name).lines
+    finally:
+        rig.session.stop()
+
+
+@pytest.mark.parametrize("size", [(60, 16), (150, 45)])
+async def test_record_marks_partial_capture_and_late_loss_of_both_inputs(
+    tmp_path, monkeypatch, size
+):
+    from stenographer.lib.platform.errors import MicCaptureError
+    from tests.lib.live.test_live_session import _make_session
+
+    rig = _make_session(monkeypatch, tmp_path, start=False, availability=(False, "no default sink"))
+    services = _capture_services(tmp_path, rig)
+    app = _app(tmp_path, services)
+    async with app.run_test(size=size) as pilot:
+        await pilot.press("space")
+        await _until(pilot, lambda: services.recording and app.activity_status is None)
+        try:
+            await pilot.pause()
+            text = _screen_text(app)
+            assert "! PARTIAL" in text and "! system stopped: no default sink" in text
+            assert "Record !" in text.splitlines()[0]
+            rig.recorder.emit(1)
+            rig.recorder.on_block(MicCaptureError("mic disconnected"))
+            await _until(pilot, lambda: "NO INPUT" in _screen_text(app))
+            assert "mic disconnected" in _screen_text(app)
+            assert f"Record {FAIL}" in _screen_text(app).splitlines()[0]
+            await pilot.press("m")
+            await _until(pilot, lambda: "! PARTIAL" in _screen_text(app))
+            assert "mic disconnected" not in _screen_text(app)
+            await pilot.press("enter")
+            await _until(pilot, lambda: not services.recording and not services.stopping_sessions)
+            await pilot.pause()
+            assert "! system stopped: no default sink" in _screen_text(app)
+            assert (rig.session.path / "mic.flac").is_file()
+        finally:
+            rig.session.stop()
+
+
+async def test_record_marks_failed_resume_and_distinguishes_deliberate_toggles(
+    tmp_path, monkeypatch
+):
+    from tests.lib.live.test_live_session import _make_session
+
+    rig = _make_session(monkeypatch, tmp_path, start=False, mic=False)
+    services = _capture_services(tmp_path, rig)
+    app = _app(tmp_path, services)
+    async with app.run_test(size=(110, 26)) as pilot:
+        try:
+            await pilot.press("space")
+            await _until(pilot, lambda: "● REC" in _screen_text(app))
+            await pilot.press("s")
+            await _until(pilot, lambda: f"{FAIL} NO INPUT" in _screen_text(app))
+            assert "stopped" not in _speaker_bar(app)
+            await pilot.press("s", "space")
+            await _until(pilot, lambda: "Ⅱ PAUSED" in _screen_text(app))
+            rig.system.availability = False, "output disconnected"
+            await pilot.press("space")
+            await _until(pilot, lambda: f"{FAIL} NO INPUT" in _screen_text(app))
+            assert "output disconnected" in _screen_text(app)
+            rig.system.availability = True, None
+            await pilot.press("s")
+            await _until(pilot, lambda: "● REC" in _screen_text(app))
+            assert "output disconnected" not in _screen_text(app)
+        finally:
+            rig.session.stop()
 
 
 async def test_record_bar_shows_why_lines_get_no_speaker_label(tmp_path):

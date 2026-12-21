@@ -42,8 +42,10 @@ that still act, for example `enter keep · esc cancel`.
 The top line shows, from left to right:
 
 - **Navigation:** `1 Record`, `2 Library`, and `3 Settings`. The current screen
-  has a bold `▶` marker. Record shows `● HH:MM:SS` while a recording runs and
-  `Ⅱ HH:MM:SS` while it is paused. Library shows its entry count. Settings
+  has a bold `▶` marker. Record shows `● HH:MM:SS` while a recording runs,
+  `! HH:MM:SS` if one input failed, `× HH:MM:SS` if neither input is active,
+  and `Ⅱ HH:MM:SS` during a pause. `…` means the inputs are changing and
+  none is active yet. Library shows its entry count. Settings
   shows `NW` when the last check run has warnings and `NF` when it has
   failures.
 - **Engine status:** the model (`bark-pro-int8`), the state, the CPU use of the
@@ -66,7 +68,7 @@ tiers by terminal width:
 | --- | --- | --- |
 | Wide | 120 and more | Every value shows. |
 | Medium | 80 to 119 | The Library table drops the `kind`, `size`, and `state` columns and shows a state glyph. The Checks list shows the check names only. |
-| Narrow | 60 to 79 | The top line shows only `●` or `Ⅱ` for a recording, no Library count, and the first word of the engine state. The Record speaker row and the speaker row of an open Library session are one line. The Library table also drops `speakers`, and the open session shows no Play position. Checks shows the list alone and only the counts on the tab line. |
+| Narrow | 60 to 79 | The top line shows the recording symbol without the clock, no Library count, and the first word of the engine state. The Record speaker row and the speaker row of an open Library session are one line. The Library table also drops `speakers`, and the open session shows no Play position. Checks shows the list alone and only the counts on the tab line. |
 
 The top of Record depends on the width and the height, so the transcript keeps
 its space in a short terminal:
@@ -129,7 +131,7 @@ depend on colour.
 | State | REC panel | Keys |
 | --- | --- | --- |
 | Idle | `○ READY`, the microphone device, `[space] ● Record` | `space` record · `d` device · `m` mic · `s` system · `v` view |
-| Recording | `● REC`, the elapsed clock, `started HH:MM`, `[enter] ■ Stop & save`, `[space] Ⅱ Pause` | `enter` stop & save · `space` pause · `m` mic · `s` system · `v` view · `r` rename |
+| Recording | `● REC`, `! PARTIAL` or `× NO INPUT`, the elapsed clock, `started HH:MM`, `[enter] ■ Stop & save`, `[space] Ⅱ Pause` | `enter` stop & save · `space` pause · `m` mic · `s` system · `v` view · `r` rename |
 | Paused | `Ⅱ PAUSED` and `[space] ▶ Resume` | as Recording, with `space` resume |
 | Saved | `■ SAVED`, the final duration, `saved HH:MM`, the session ID, `[space] ● Record again`, `[o] Open in Library` | `space` record again · `o` open in Library · `d` device · `m` mic · `s` system · `v` view · `r` rename |
 | Save failed | `! SAVE FAILED`, the error, the session ID, `[space] ● Record again`, `[o] Open in Library` | as Saved, without `r` rename |
@@ -186,7 +188,10 @@ recordings until the hub quits. It does not change `config.toml`; the Microphone
 of Settings edits the saved device.
 
 The transcript opens in mixed view, with one time-ordered stream and speaker
-labels. Press `v` (or click `[v] ▶ mixed  split`) to switch to split view,
+labels. Record, Library, saved Markdown and exports use each line’s start time,
+not the order in which recognition finishes. At equal starts, microphone lines
+come first. Within a source, the line that ends first comes first.
+Press `v` (or click `[v] ▶ mixed  split`) to switch to split view,
 where microphone and system lines appear in separate, captioned columns in time
 order. The row of scroll keys under the transcript is hidden in the narrow tier and in the
 level-line form. Use `up` and `down` to scroll one line, `pageup` and `pagedown` to scroll
@@ -229,17 +234,26 @@ when it makes two speakers share a name or ends that. A rename of a speaker that
 shares no name, to a name that no other speaker has, changes no colour. The open
 session in Library uses the same colours.
 
-Both sources record through a `pw-record` child process. A source that delivers
-no audio for 5 seconds while it runs shows `! mic no audio` or
-`! system no audio`, and the log gets one `live: source_silent` warning. Nothing
-restarts: the line goes away when audio arrives again. When the capture process
-of a source exits or cannot start, for example because a named microphone is
-unplugged or absent, that source turns off, Record shows `! mic stopped` or
-`! system stopped`, the log gets `live: mic_source_failed` or
-`live: system_source_failed`, and the other source keeps recording. Nothing
-restarts. The line shows exactly while the source is off because its capture
-failed and you have not pressed its key (`m` or `s`) since; stopping the
-recording clears it. A sample that `pw-record` delivers as NaN or infinity
+If no requested input starts, Record shows the reason instead of `REC`. Fix
+that problem and press `space` to try again. A failed start leaves no empty
+recording in Library. If audio arrived before the failure, the app keeps it.
+
+- `● REC`: the selected inputs started. Selecting only one input is fine.
+- `! PARTIAL`: one input failed. The other keeps recording. The speaker bar
+  names the failed input and the cause, for example `! system stopped: pactl
+  returned no default sink`.
+- `× NO INPUT`: the session is open but neither input is active. This also
+  happens if you turn both off. Press `m` or `s` to start the microphone or
+  system audio, or `enter` to stop and save.
+
+The app does not restart a failed source automatically. Press its key to retry.
+An unresolved warning stays on Record through pause and after Stop. Library
+does not store the warning. Audio missed during a failure cannot be recovered.
+
+Each source uses a `pw-record` child process. If it delivers no audio for 5
+seconds, Record shows `! mic no audio` or `! system no audio`. The log gets
+one `live: source_silent` warning. The notice clears when audio returns.
+A sample that `pw-record` delivers as NaN or infinity
 becomes silence (0.0), so the audio file keeps recording; when such a capture
 ends, the log gets one `capture: non_finite_samples_replaced` warning with the
 source and the count. Dictation reads the microphone the same way.
@@ -279,8 +293,10 @@ Limits:
 ### System capture limits
 
 System capture records the full mix from the current default output sink. It
-does not capture separate applications. It requires PipeWire, `pw-record`, and
-`pactl`. A recording does not follow a change to the default output sink. If
+does not capture separate applications. It requires PipeWire, `pw-record`,
+`pactl` and either `pw-link` or `pw-dump`. The Checks tab tests those tools
+and the current output without recording. Record also checks the actual connection
+when it starts. A recording does not follow a change to the default output sink. If
 you do not need system audio, press `s` to turn it off.
 
 Each phrase is decoded on the CPU. Microphone and system phrases share one
