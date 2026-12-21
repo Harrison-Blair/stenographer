@@ -60,7 +60,8 @@ see [docs/building.md](docs/building.md).
 You need Linux, Wayland, a systemd user manager, and:
 
 - PipeWire with `pw-record` and `pactl` (on Ubuntu: `pipewire-bin` and
-  `pulseaudio-utils`), and a microphone.
+  `pulseaudio-utils`), and a microphone. System audio also needs `pw-link`
+  or `pw-dump` to check the recording route.
 - Read access to `/dev/input/event*`, normally through the `input` group.
 - Write access to `/dev/uinput`, through a udev rule or `uinput` group.
 - `wl-copy` from `wl-clipboard` (or `xclip` plus XWayland). `wl-paste`, also
@@ -184,9 +185,13 @@ Agent, General, and cancel chords may not be equal or subsets of one another.
   top line on each screen shows navigation badges, the model state, and CPU and
   memory use. The hub works in terminals from 60×16; smaller terminals show the size
   that is needed, and a recording continues. Transcripts use the full width, under a horizontal speaker bar.
-  On Record, press `space` to start and `enter` to stop and save; the session
-  keeps the speaker labels shown live. A line ends at a pause or where the
-  speaker changes, in Record, file jobs, Re-diarize, and Re-transcribe.
+  On Record, press `space` to start. If no input starts, Record shows an error.
+  `! PARTIAL` means one input failed and the other is still recording.
+  `× NO INPUT` means neither input is active. Press `m` or `s` to retry the
+  microphone or system audio. Press `enter` to stop and save. The transcript
+  keeps the live speaker labels and lists lines in time order.
+  A line ends at a pause or where the speaker changes, in Record, file jobs,
+  Re-diarize, and Re-transcribe.
   The echo filter (`live.echo_filter`, default on) keeps system audio that the
   speakers play out of the microphone transcript.
   `o` opens the saved session in

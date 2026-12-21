@@ -30,6 +30,7 @@ from stenographer.cli.hub.widgets.transcript_line import TranscriptRows
 from stenographer.cli.hub.widgets.update_changed import update_changed
 from stenographer.cli.shared.speaker_colors import speaker_colors
 from stenographer.cli.shared.transcript_scroll import TranscriptScroll
+from stenographer.lib.live.transcript_line import transcript_order
 from stenographer.lib.logging.pipeline import fmt_event, log_failure
 from stenographer.lib.sessions.reader import session_started_at
 
@@ -59,10 +60,25 @@ _SPEAKER_COUNT_SLOT = 3
 _TALK_TIME_SLOT = 5
 
 
+def recording_token(session, *, updating: bool = False) -> tuple[str, str, str]:
+    """Use the same capture status on Record and in the top bar of every screen."""
+    if session is not None and session.paused:
+        return _STATE_TOKENS["paused"]
+    states = getattr(session, "source_states", None)
+    if states and "on" not in states.values():
+        if updating:
+            return "…", "PENDING", "dim"
+        return "\N{MULTIPLICATION SIGN}", "NO INPUT", "danger"
+    if getattr(session, "failed_sources", ()):
+        return "!", "PARTIAL", "warn"
+    return _STATE_TOKENS["recording"]
+
+
 class RecordScreen(HubScreen):
     """Record, pause, stop and save; watch the meters and the transcript; rename speakers."""
 
     SCREEN_TITLE = "Record"
+    STARTING = "Starting recording..."
     BINDINGS: ClassVar[list[Binding | tuple[str, str, str]]] = [
         Binding("space", "record_toggle", "Record, pause or resume"),
         Binding("enter", "stop", "Stop and save"),
@@ -336,9 +352,8 @@ class RecordScreen(HubScreen):
 
     def _draw_rec_panel(self, state: str, session) -> None:
         tier = self.tier
-        update_changed(
-            self.query_one("#rec-state", Static), StatusToken.text(*_STATE_TOKENS[state])
-        )
+        token = recording_token(session) if state == "recording" else _STATE_TOKENS[state]
+        update_changed(self.query_one("#rec-state", Static), StatusToken.text(*token))
         seconds = session.elapsed_seconds if session is not None else 0
         tone = "saved" if state == "saved" else "record"
         clock = self.query_one("#rec-clock", Clock)
@@ -496,7 +511,7 @@ class RecordScreen(HubScreen):
         return tuple(session.lines)
 
     def _lines(self, session) -> tuple:
-        return tuple(sorted(self._source_lines(session), key=lambda line: line.start))
+        return tuple(sorted(self._source_lines(session), key=transcript_order))
 
     @staticmethod
     def _speaker_rows(lines: tuple) -> tuple[tuple[str, str, float], ...]:
@@ -538,9 +553,8 @@ class RecordScreen(HubScreen):
             items.append(item)
         if not items:
             items.append(Text("no speakers yet", style="#8b93a1"))
-        stopped = getattr(session, "failed_sources", ()) if session is not None else ()
-        for source in stopped:
-            items.append(Text(f"! {source} stopped", style="#ffaf5f"))
+        for source, reason in getattr(session, "capture_errors", {}).items():
+            items.append(Text(f"! {source} stopped: {reason}", style="#ffaf5f"))
         silent = getattr(session, "silent_sources", ()) if session is not None else ()
         for source in silent:
             items.append(Text(f"! {source} no audio", style="#ffaf5f"))
@@ -619,7 +633,7 @@ class RecordScreen(HubScreen):
         if app.config_editor.read_only:
             app.notify("Fix the invalid configuration before recording.", severity="error")
             return
-        app.activity_status = "Starting recording..."
+        app.activity_status = self.STARTING
         app.refresh_view()
         app.run_worker(self.start_recording(), name="start-recording", group="hub-work")
 

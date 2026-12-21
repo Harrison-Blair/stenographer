@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,20 +47,10 @@ def detector_gain(window: np.ndarray, peak: float) -> tuple[np.ndarray, float]:
     return scaled, peak
 
 
-class PhraseSegmenter:
-    """Turn 16 kHz mono blocks into timestamped phrases for one source.
+class _Detector:
+    """Apply the same Silero configuration and running gain to every input."""
 
-    The detector hears the audio through :func:`detector_gain`, so a quiet
-    microphone is detected like a loud one. Each phrase holds the original
-    samples: sherpa-onnx returns the scaled samples it received, so a phrase is
-    cut from the original audio by the segment start and length.
-    """
-
-    def __init__(
-        self,
-        source: str,
-        vad_model_path: Path | str,
-    ) -> None:
+    def __init__(self, vad_model_path: Path | str) -> None:
         import sherpa_onnx
 
         config = sherpa_onnx.VadModelConfig()
@@ -73,13 +64,47 @@ class PhraseSegmenter:
         config.provider = "cpu"
         if not config.validate():
             raise InvalidVadModelError(f"Invalid Silero VAD model: {vad_model_path}")
-        self._source = source
-        self._max_phrase_frames = round(_MAX_PHRASE_SECONDS * _RATE)
-        self._vad = sherpa_onnx.VoiceActivityDetector(
+        self.vad = sherpa_onnx.VoiceActivityDetector(
             config, buffer_size_in_seconds=_VAD_BUFFER_SECONDS
         )
-        self._flushed = False
         self._peak = _GAIN_FLOOR
+
+    def feed(self, window: np.ndarray) -> None:
+        scaled, self._peak = detector_gain(window, self._peak)
+        self.vad.accept_waveform(scaled)
+
+    def intervals(self) -> Iterator[tuple[int, int]]:
+        """Drain the available speech intervals as (start frame, frame count)."""
+        while not self.vad.empty():
+            segment = self.vad.front
+            yield int(segment.start), len(segment.samples)
+            self.vad.pop()
+
+
+def speech_frames(samples: np.ndarray, vad_model_path: Path | str) -> int:
+    """Count speech in a complete mono take without keeping a second copy of it."""
+    detector = _Detector(vad_model_path)
+    frames = 0
+    for start in range(0, samples.size, _VAD_WINDOW):
+        detector.feed(samples[start : start + _VAD_WINDOW])
+        for _, count in detector.intervals():
+            frames += count
+    detector.vad.flush()
+    return frames + sum(count for _, count in detector.intervals())
+
+
+class PhraseSegmenter:
+    """Turn 16 kHz mono blocks into timestamped phrases for one source.
+
+    Each phrase holds the original samples. The detector only returns the
+    scaled audio it received, so cut the originals by start and length.
+    """
+
+    def __init__(self, source: str, vad_model_path: Path | str) -> None:
+        self._source = source
+        self._max_phrase_frames = round(_MAX_PHRASE_SECONDS * _RATE)
+        self._detector = _Detector(vad_model_path)
+        self._flushed = False
         self._pending = np.empty(0, dtype=np.float32)
         # The original audio the detector may still return a segment of: at
         # most its own buffer, so a recording of hours keeps a bounded tail.
@@ -90,7 +115,7 @@ class PhraseSegmenter:
     @property
     def speech_detected(self) -> bool:
         """Return whether the voice detector hears speech in the latest audio."""
-        return bool(self._vad.is_speech_detected())
+        return bool(self._detector.vad.is_speech_detected())
 
     def accept(self, block: np.ndarray) -> list[Phrase]:
         """Accept one mono block and return all phrases now available."""
@@ -118,12 +143,11 @@ class PhraseSegmenter:
         if self._pending.size:
             self._feed(self._pending)
             self._pending = np.empty(0, dtype=np.float32)
-        self._vad.flush()
+        self._detector.vad.flush()
         return self._drain()
 
     def _feed(self, window: np.ndarray) -> None:
-        scaled, self._peak = detector_gain(window, self._peak)
-        self._vad.accept_waveform(scaled)
+        self._detector.feed(window)
         self._kept.append(window.copy())
         self._fed += window.size
         oldest = self._fed - _VAD_BUFFER_SECONDS * _RATE
@@ -137,19 +161,22 @@ class PhraseSegmenter:
                 f"VAD segment {start}+{frames} is outside the kept audio "
                 f"{self._kept_start}..{self._fed}"
             )
+        # Only the final window at flush can be short. Trim both ends before
+        # joining, so each phrase owns just its original samples.
         offset = start - self._kept_start
-        return np.concatenate(self._kept)[offset : offset + frames]
+        first, begin = divmod(offset, _VAD_WINDOW)
+        last, end = divmod(offset + frames - 1, _VAD_WINDOW)
+        windows = self._kept[first : last + 1]
+        windows[-1] = windows[-1][: end + 1]
+        windows[0] = windows[0][begin:]
+        return np.concatenate(windows)
 
     def _drain(self) -> list[Phrase]:
         phrases: list[Phrase] = []
-        while not self._vad.empty():
-            segment = self._vad.front
-            start_frame = int(segment.start)
-            samples = self._original(start_frame, len(segment.samples))
-            for offset in range(0, samples.size, self._max_phrase_frames):
-                phrase_samples = np.ascontiguousarray(
-                    samples[offset : offset + self._max_phrase_frames]
-                ).copy()
+        for start_frame, frames in self._detector.intervals():
+            for offset in range(0, frames, self._max_phrase_frames):
+                count = min(frames - offset, self._max_phrase_frames)
+                phrase_samples = self._original(start_frame + offset, count)
                 start = (start_frame + offset) / _RATE
                 phrases.append(
                     Phrase(
@@ -159,5 +186,4 @@ class PhraseSegmenter:
                         samples=phrase_samples,
                     )
                 )
-            self._vad.pop()
         return phrases

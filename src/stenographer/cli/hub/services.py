@@ -183,7 +183,8 @@ class HubServices:
         )
         self._session = session
         try:
-            session.start()
+            if error := session.start():
+                raise RuntimeError(error)
         except Exception:
             self._session = None
             session.stop()

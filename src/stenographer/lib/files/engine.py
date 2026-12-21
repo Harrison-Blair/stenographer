@@ -28,7 +28,7 @@ from stenographer.lib.live.speaker_lines import (
     decode_pieces,
     speaker_pieces,
 )
-from stenographer.lib.live.transcript_line import TranscriptLine
+from stenographer.lib.live.transcript_line import TranscriptLine, transcript_order
 from stenographer.lib.logging.pipeline import fmt_event, log_failure
 from stenographer.lib.sessions.errors import SessionWriteCancelledError, StaleRevisionError
 from stenographer.lib.sessions.store import SessionStore
@@ -43,7 +43,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 _STOP = object()
 _VAD_WINDOW_FRAMES = 512
-_SOURCE_ORDER = {"mic": 0, "system": 1}
 # Shares of the progress of a job with speaker separation.
 _DIARIZE_SHARE = 20
 _TRANSCRIBED = 95
@@ -400,11 +399,7 @@ class FilesEngine:
                     )
                 )
             combined = [*new_lines, *(line for line in detail.lines if line.source != source)]
-            ordered = sorted(
-                enumerate(combined),
-                key=lambda item: (item[1].start, _SOURCE_ORDER.get(item[1].source, 2), item[0]),
-            )
-            revised = [line for _, line in ordered]
+            revised = sorted(combined, key=transcript_order)
         self._store.write_revision(
             session_id,
             revised,

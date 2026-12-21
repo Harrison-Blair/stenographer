@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from rich.style import Style
@@ -85,6 +86,30 @@ async def _rename_list_colors(pilot, app) -> dict[str, str]:
     await pilot.press("escape")
     await pilot.pause()
     return colors
+
+
+async def test_tied_speakers_keep_mic_first_and_the_same_colors_in_library(tmp_path):
+    services, created = _services(tmp_path)
+    app = _app(tmp_path, services)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await pilot.press("space")
+        await _until(pilot, lambda: services.recording)
+        session = created[0]
+        session.release.set()
+        session.lines = [replace(TEN_LINES[1], start=0.0), TEN_LINES[0]]
+        app.refresh_view()
+        await pilot.pause()
+        expected = {"Room 1": "#5fd7ff", "Speaker 1": "#afff00"}
+        assert _one_each(_colors_in(app, "#speaker-bar")) == expected
+        assert list(_colors_in(app, "#transcript")) == list(expected)
+        await pilot.press("enter")
+        await _until(pilot, lambda: not services.stopping_sessions)
+        await pilot.press("o")
+        await _until(pilot, lambda: app.library_screen.detail is not None)
+        await pilot.pause()
+        # Library ranks the speaker bar by talk time, but keeps transcript order and colors.
+        assert _one_each(_colors_in(app, "#library-speakers")) == expected
+        assert list(_colors_in(app, "#library-transcript")) == list(expected)
 
 
 async def test_record_gives_ten_speakers_ten_colors_in_every_view(tmp_path):
