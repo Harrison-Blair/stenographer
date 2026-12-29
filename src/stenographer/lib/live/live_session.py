@@ -81,7 +81,6 @@ class LiveSession:
     ) -> None:
         if not mic and not system:
             raise ValueError("at least one source must be enabled")
-        self._cfg = cfg
         self._platform = platform if platform is not None else current_platform()
         self._started_at = datetime.now(UTC)
         data_dir = self._platform.data_dir(os.environ, Path.home())

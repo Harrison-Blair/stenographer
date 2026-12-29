@@ -26,9 +26,9 @@ def build_refiner(
 ) -> OllamaRefiner | None:
     """Build the configured refiner.
 
-    *enabled* overrides ``cfg.enabled`` for the one caller that opts in per
-    invocation (``transcribe --refine``), which deliberately does not inherit
-    the daemon's setting.
+    *enabled* overrides ``cfg.enabled`` for the callers that opt in per run
+    (``transcribe --refine`` and hub file jobs), which deliberately do not
+    inherit the daemon's setting.
     """
 
     active = cfg.enabled if enabled is None else enabled
