@@ -97,6 +97,16 @@ def test_a_late_source_that_lost_no_audio_gets_no_correction(delivery):
     assert _corrections(640, _arrivals(640, 150, **delivery)) == []
 
 
+# The last block before the outage ends a window that starts with the run, or one that
+# starts with the first block.
+@pytest.mark.parametrize("start", [29.952, 30.048])
+def test_blocks_that_queue_after_an_outage_do_not_make_the_correction_longer(start):
+    # 970 blocks are lost; the first blocks after them all arrive at 61.632 s.
+    arrivals = _arrivals(512, 150, lost=(start, 31.04), late=(60.0, 61.632, float("inf")))
+
+    assert [lost for _now, lost in _corrections(512, arrivals)] == [970 * 512]
+
+
 def _play(rig, clock, size, arrivals, order=("mic", "system")):
     """Deliver blocks of ones: ``size`` and ``arrivals`` are by source."""
     events = [(now, order.index(s), s) for s in arrivals for _index, now in arrivals[s]]
@@ -331,12 +341,16 @@ def _rest_of_echo(monkeypatch, tmp_path, lost):
             (rig.recorder if source == "mic" else rig.system).on_block(samples)
     finally:
         rig.session.stop()
+    detected = np.concatenate(heard["mic"])
+    # Every sample came out, with the silence in the place of the lost audio.
+    assert detected.size == seconds * RATE
     settled = slice(90 * RATE, 110 * RATE)
-
-    def level(audio):
-        return 10 * np.log10(np.mean(np.square(audio[settled], dtype=np.float64)))
-
-    return level(np.concatenate(heard["mic"])), level(mic)
+    levels = [
+        10 * np.log10(np.mean(np.square(audio[settled], dtype=np.float64)))
+        for audio in (detected, mic)
+    ]
+    assert np.isfinite(levels).all()
+    return levels
 
 
 def test_the_real_echo_filter_works_again_after_a_loss(monkeypatch, tmp_path):

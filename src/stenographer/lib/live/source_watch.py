@@ -20,8 +20,9 @@ class _Run:
 
     started: float
     last_block: float
-    window_start: float
     samples: int = 0
+    # The time of the first block in this window: one block alone decides nothing.
+    window_start: float | None = None
     # The smallest delay in this window, and in all windows before it.
     window_delay: float = float("inf")
     normal_delay: float = float("inf")
@@ -39,7 +40,7 @@ class SourceWatch:
         self._warned: set[str] = set()
 
     def started(self, source: str, now: float) -> None:
-        self._runs[source] = _Run(started=now, last_block=now, window_start=now)
+        self._runs[source] = _Run(started=now, last_block=now)
 
     def block(self, source: str, now: float, samples: int) -> int:
         """Count a block of *samples*. Return how many samples the source lost before it.
@@ -52,11 +53,13 @@ class SourceWatch:
         run.last_block = now
         run.samples += samples
         run.window_delay = min(run.window_delay, now - run.started - run.samples / SAMPLE_RATE)
+        if run.window_start is None:
+            run.window_start = now
         if now - run.window_start < _WINDOW_SECONDS:
             return 0
         run.normal_delay = min(run.normal_delay, run.window_delay)
         behind = run.window_delay - run.normal_delay
-        run.window_start = now
+        run.window_start = None
         run.window_delay = float("inf")
         if behind <= _LOST_SECONDS:
             return 0
