@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The refine stage inside the real utterance pipeline.
 
-The whole daemon runs: speech check, worker, formatter, delivery, summary, analytics
+The whole daemon runs: speech check, worker, delivery, summary, analytics
 projection. Only the refiner is a double, and it honours the same contract the
 shipping one does — so what is proved here is the *pipeline's* behaviour around
 an optional stage, not a mock's.
@@ -49,9 +49,9 @@ LONG = "um i think we should ship it on thursday no wait friday"
 #: Four words: under it.
 SHORT = "ship it on friday"
 CLEANED = "I think we should ship it on Friday. "
-#: What the local formatter alone produces from ``LONG``: capitalized first
-#: word, single spacing, and the dictation trailing space. Nothing else.
-FORMATTED = "Um I think we should ship it on thursday no wait friday "
+#: What is delivered of ``LONG`` without the cleanup: the decoder text and the
+#: dictation trailing space. Nothing else.
+UNREFINED = "um i think we should ship it on thursday no wait friday "
 
 
 #: A stand-in for the worst case a real refiner can impose on the pipeline:
@@ -116,7 +116,7 @@ def test_the_dictation_binding_cleans_and_refuses_a_reply_that_lost_a_number(
     """From the key press on the listener that ``Daemon.build`` wires to the request
     body and the reply checks."""
     spoken = "please move the meeting with the design team to room 40 today"
-    formatted = "Please move the meeting with the design team to room 40 today "
+    unrefined = "please move the meeting with the design team to room 40 today "
     transport["reply"] = _answer("Please move the meeting with the design team to the room today.")
     monkeypatch.setattr(ollama_refiner, "unload_model", lambda *_args: None)
     monkeypatch.setenv("STENOGRAPHER_CONFIG", str(tmp_path / "config.toml"))
@@ -138,8 +138,8 @@ def test_the_dictation_binding_cleans_and_refuses_a_reply_that_lost_a_number(
     (call,) = transport["calls"]
     messages = call["body"]["messages"]
     turns = [turn for pair in FEW_SHOT_EXAMPLES for turn in pair]
-    assert [m["content"] for m in messages] == [SYSTEM_PROMPT, *turns, formatted]
-    assert platform.copied == [formatted]
+    assert [m["content"] for m in messages] == [SYSTEM_PROMPT, *turns, unrefined]
+    assert platform.copied == [unrefined]
 
 
 def test_the_pipeline_briefly_reports_the_refine_outcome():
@@ -160,26 +160,26 @@ def test_a_short_utterance_never_reaches_the_model():
     _run_and_stop(daemon)
 
     assert refiner.calls == []
-    assert daemon._deliverer.delivered == ["Ship it on friday "]
+    assert daemon._deliverer.delivered == ["ship it on friday "]
 
 
-def test_a_refiner_that_raises_still_delivers_the_formatted_transcript(daemon_logs):
+def test_a_refiner_that_raises_still_delivers_the_unrefined_transcript(daemon_logs):
     """The stage is optional; a bug inside it must not cost a dictation.
     Seen to FAIL against a pipeline that called ``refine`` unguarded."""
     refiner = _Refiner(error=RuntimeError("model exploded"))
     daemon = _daemon(result=_result(LONG), refiner=refiner)
     _run_and_stop(daemon)
 
-    assert daemon._deliverer.delivered == [FORMATTED]
+    assert daemon._deliverer.delivered == [UNREFINED]
     assert "pipeline: refine_failed" in daemon_logs.text
     assert "outcome=DELIVERED" in _summary(daemon_logs)
 
 
-def test_a_refiner_that_returns_nothing_delivers_the_formatted_transcript():
+def test_a_refiner_that_returns_nothing_delivers_the_unrefined_transcript():
     daemon = _daemon(result=_result(LONG), refiner=_Refiner(refined="   "))
     _run_and_stop(daemon)
 
-    assert daemon._deliverer.delivered == [FORMATTED]
+    assert daemon._deliverer.delivered == [UNREFINED]
 
 
 def test_a_failed_refine_records_the_fallback_without_losing_the_utterance(daemon_logs):
@@ -194,7 +194,7 @@ def test_a_failed_refine_records_the_fallback_without_losing_the_utterance(daemo
     line = _summary(daemon_logs)
     assert "refine=0" in line
     assert "refine_failed=1" in line
-    assert daemon._deliverer.delivered == [FORMATTED]
+    assert daemon._deliverer.delivered == [UNREFINED]
 
 
 def test_the_refining_pill_is_shown_between_transcribing_and_delivering():
@@ -303,7 +303,7 @@ def test_a_refiner_whose_will_refine_raises_still_delivers_the_transcript(daemon
     daemon = _daemon(result=_result(LONG), refiner=refiner)
     _run_and_stop(daemon)
 
-    assert daemon._deliverer.delivered == [FORMATTED]
+    assert daemon._deliverer.delivered == [UNREFINED]
     assert "pipeline: refine_failed" in daemon_logs.text
     assert "outcome=DELIVERED" in _summary(daemon_logs)
 

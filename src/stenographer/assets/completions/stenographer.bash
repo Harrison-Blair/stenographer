@@ -45,7 +45,7 @@ _stenographer() {
             ;;
         transcribe)
             if [[ "${cur}" == -* ]]; then
-                mapfile -t COMPREPLY < <(compgen -W '-h --help --raw --refine' -- "${cur}")
+                mapfile -t COMPREPLY < <(compgen -W '-h --help --refine' -- "${cur}")
                 return
             fi
             has_file=0
@@ -56,7 +56,7 @@ _stenographer() {
                 fi
             done
             if ((has_file)); then
-                mapfile -t COMPREPLY < <(compgen -W '-h --help --raw --refine' -- "${cur}")
+                mapfile -t COMPREPLY < <(compgen -W '-h --help --refine' -- "${cur}")
             else
                 mapfile -t COMPREPLY < <(compgen -f -- "${cur}")
                 compopt -o filenames 2>/dev/null || true

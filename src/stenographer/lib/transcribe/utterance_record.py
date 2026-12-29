@@ -63,7 +63,6 @@ class UtteranceRecord:
     chord_words: int | None = None
     asr_audio_s: float | None = None
     vad_s: float | None = None
-    format_ms: float | None = None
     round_trip_ms: float | None = None
     finalize_ms: float | None = None
     stop_to_ready_ms: float | None = None

@@ -61,7 +61,6 @@ _stenographer_impl() {
         transcribe)
             if [[ "${PREFIX}" == -* ]]; then
                 _values 'option' '-h[show help]' '--help[show help]' \
-                    '--raw[emit the unformatted transcript]' \
                     '--refine[clean the transcript through a local Ollama model]'
                 return
             fi
@@ -74,7 +73,6 @@ _stenographer_impl() {
             done
             if ((has_file)); then
                 _values 'option' '-h[show help]' '--help[show help]' \
-                    '--raw[emit the unformatted transcript]' \
                     '--refine[clean the transcript through a local Ollama model]'
             else
                 _files

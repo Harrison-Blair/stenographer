@@ -51,6 +51,13 @@ def test_delivered_utterance_logs_metrics_and_never_the_transcript(daemon_logs):
     assert "copy_ms=8" in line
 
 
+def test_dictation_delivers_the_decoder_text_without_added_formatting():
+    daemon = _daemon(result=TranscriptionResult(text="okay. uh i went", duration_seconds=1.0))
+    _run_and_stop(daemon)
+
+    assert daemon._deliverer.delivered == ["okay. uh i went "]
+
+
 def test_each_accepted_start_allocates_the_next_utterance_id(daemon_logs):
     # Seen to FAIL against a daemon that allocated the id before the recorder
     # actually started, which numbered refused presses too.

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The speech check → decode → format core shared by the daemon and ``transcribe``.
+"""The speech check → decode → delivery-text core shared by the daemon and ``transcribe``.
 
 One utterance produces exactly one INFO summary line, whether it came from the
 hotkey or from ``stenographer transcribe <file>``. Both paths fill the same
 :class:`UtteranceRecord` as their phases complete and hand it to
 :func:`log_summary`, so a file run is directly comparable with a live one; both
-also downmix through :func:`downmix` and format through :func:`transcript_text`,
+also downmix through :func:`downmix` and take their text from :func:`transcript_text`,
 so neither can drift from the other's audio or spacing.
 
 The record is filled in from several threads (hotkey, pipeline) but only ever
@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 
 from stenographer.lib.audio.constants import SAMPLE_RATE
 from stenographer.lib.logging.pipeline import fmt_event
-from stenographer.lib.transcribe.format import format_transcript
 from stenographer.lib.transcribe.text import count_words
 
 if TYPE_CHECKING:
@@ -105,15 +104,12 @@ def apply_speech(record: UtteranceRecord | None, speech_seconds: float) -> None:
     record.vad_s = speech_seconds
 
 
-def apply_formatting(
-    record: UtteranceRecord | None, text: str, *, started_at: float, ready_at: float
-) -> None:
-    """Record successful formatting, including empty output, before delivery. PURE."""
+def apply_transcript(record: UtteranceRecord | None, text: str, *, ready_at: float) -> None:
+    """Record the finished transcript, including an empty one, before delivery. PURE."""
     if record is None:
         return
     record.chars_out = len(text)
     record.final_words = count_words(text)
-    record.format_ms = (ready_at - started_at) * 1000
     if record.stopped_at is not None:
         record.stop_to_ready_ms = (ready_at - record.stopped_at) * 1000
 
@@ -127,11 +123,11 @@ def apply_refinement(
     """Project one refine verdict, and the text it produced, as numbers. PURE.
 
     *delivered* is the string that will actually reach the clipboard, given
-    only when the refined form replaced the formatted one: ``chars_out`` and
+    only when the refined form replaced the decoder's: ``chars_out`` and
     ``final_words`` describe what the user gets, and every later word count
     (``copied_words``, ``chord_words``) reads them. Readiness timing is *not*
-    restated — ``stop_to_ready_ms`` and ``format_ms`` keep measuring the local
-    formatter, and ``refine_ms`` accounts for the model separately.
+    restated — ``stop_to_ready_ms`` keeps measuring up to the local transcript,
+    and ``refine_ms`` accounts for the model separately.
     """
     if record is None:
         return
@@ -265,16 +261,14 @@ def downmix(samples: np.ndarray) -> np.ndarray:
     return samples[:, 0]
 
 
-def transcript_text(result: TranscriptionResult, *, raw: bool = False) -> str:
-    """Format a decode result for delivery. PURE.
+def transcript_text(result: TranscriptionResult) -> str:
+    """The decoder text as delivered; ``""`` if blank. PURE.
 
     The trailing space belongs to dictation: consecutive utterances pasted at
-    the cursor must not run together. ``raw`` hands back exactly what the
-    decoder produced.
+    the cursor must not run together.
     """
-    if raw:
-        return result.text
-    return format_transcript(result.text, trailing_space=True)
+    text = result.text.strip()
+    return f"{text} " if text else ""
 
 
 def _flag(value: bool | None) -> int | None:

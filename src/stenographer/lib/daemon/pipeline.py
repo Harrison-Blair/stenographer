@@ -15,12 +15,12 @@ from stenographer.lib.refine.results import OUTCOME_APPLIED
 from stenographer.lib.transcribe.errors import WorkerError, WorkerPathologicalError
 from stenographer.lib.transcribe.pipeline import (
     apply_delivery,
-    apply_formatting,
     apply_levels,
     apply_recognition,
     apply_refinement,
     apply_restore,
     apply_speech,
+    apply_transcript,
     apply_worker_timings,
     downmix,
     transcript_text,
@@ -139,7 +139,7 @@ class UtterancePipeline:
             self._telemetry.checkpoint(record, "accepted_recognition")
             if self._cancelled():
                 return cancelled_outcome()
-            text, transcript_nonempty = self._format(result, record)
+            text, transcript_nonempty = self._transcript(result, record)
             if transcript_nonempty:
                 text = self._refine(text, record)
                 if self._cancelled():
@@ -202,14 +202,13 @@ class UtterancePipeline:
                 record.outcome = outcome_name
         return outcome_name
 
-    def _format(
+    def _transcript(
         self, result: TranscriptionResult, record: UtteranceRecord | None
     ) -> tuple[str, bool]:
-        """Measure readiness at successful formatting, before any delivery."""
+        """Measure readiness when the transcript is ready, before any delivery."""
         transcript_nonempty = bool(result.text.strip())
-        format_started_at = time.perf_counter()
         text = transcript_text(result)
-        apply_formatting(record, text, started_at=format_started_at, ready_at=time.perf_counter())
+        apply_transcript(record, text, ready_at=time.perf_counter())
         if record is not None and not transcript_nonempty:
             record.failure = "empty"
         if not transcript_nonempty:
@@ -246,7 +245,7 @@ class UtterancePipeline:
             self._publish_state(OverlayState.REFINING)
             refined = self._refiner.refine(text, cancelled=self._cancelled)
             # A refiner that broke its contract and returned nothing must not
-            # cost the utterance; the formatted transcript stays deliverable.
+            # cost the utterance; the unrefined transcript stays deliverable.
             accepted = refined if refined.strip() else text
             apply_refinement(
                 record,
