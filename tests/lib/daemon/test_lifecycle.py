@@ -69,7 +69,7 @@ def test_build_identifies_invalid_binding_setting(field):
 
 
 def test_a_busy_press_of_the_other_binding_holds_the_paste_until_released():
-    # Hybrid default: Agent = Right Ctrl, General = Right Alt. After a stop the
+    # Hybrid default: binding = Right Ctrl, general_binding = Right Alt. After a stop the
     # pipeline is busy; holding Right Alt then is refused by the daemon, and a
     # paste now would send Alt+Ctrl+V. The daemon's own deliverer must wait on
     # the real tracker it was wired to. Busy stands in for transcription so
@@ -78,9 +78,9 @@ def test_a_busy_press_of_the_other_binding_holds_the_paste_until_released():
     daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
     try:
         tracker = platform.listener
-        (general_key,) = tracker._bindings["general"]
+        (second_key,) = tracker._bindings["general_binding"]
         daemon._busy = True
-        tracker._key_event(1, general_key, 1)
+        tracker._key_event(1, second_key, 1)
         assert daemon._recording is False
 
         delivery = threading.Thread(target=daemon._deliverer.deliver, args=("x",))
@@ -89,7 +89,7 @@ def test_a_busy_press_of_the_other_binding_holds_the_paste_until_released():
         assert delivery.is_alive()
         assert platform.injector.chords == 0
 
-        tracker._key_event(1, general_key, 0)
+        tracker._key_event(1, second_key, 0)
         delivery.join(timeout=1.0)
         assert not delivery.is_alive()
         assert platform.injector.chords == 1
@@ -1094,7 +1094,7 @@ def test_a_press_and_release_during_a_failed_captures_end_start_nothing(daemon_l
     daemon._recorder = Recorder(capture_factory=lambda: capture, device=None, max_seconds=60)
     tracker = ChordTracker(
         lock=threading.RLock(),
-        bindings={"agent": frozenset({1})},
+        bindings={"binding": frozenset({1})},
         on_binding_start=lambda _name: daemon.on_key_down(),
         on_binding_stop=lambda _name: daemon.on_key_up(),
     )

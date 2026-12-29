@@ -1,8 +1,8 @@
 # stenographer configuration.
 
 [stenographer.hotkey]
-binding = "KEY_RIGHTCTRL"       # Agent: cleanup for agent-directed dictation
-general_binding = "KEY_RIGHTALT"   # General: ordinary transcript cleanup
+binding = "KEY_RIGHTCTRL"       # dictation key
+general_binding = "KEY_RIGHTALT"   # second dictation key
 cancel_binding = "KEY_ESC"     # global cancel; "" disables it
 mode = "hybrid"                # hold = push-to-talk; toggle = press/press; hybrid = tap or hold
 

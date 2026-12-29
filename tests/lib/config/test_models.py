@@ -90,7 +90,7 @@ def test_default_template_ships_the_default_mode_at_the_fixed_comment_column():
     assert line.index("#") == 31
 
 
-def test_default_template_ships_the_two_universal_profile_bindings():
+def test_default_template_ships_the_two_dictation_bindings():
     text = default_toml()
     assert 'binding = "KEY_RIGHTCTRL"' in text
     assert 'general_binding = "KEY_RIGHTALT"' in text

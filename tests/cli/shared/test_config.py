@@ -42,19 +42,19 @@ def test_rejected_configuration_is_reported_verbatim_and_never_reaches_the_handl
     )
 
 
-def test_partial_old_hotkey_config_keeps_binding_as_agent_and_adds_general():
+def test_partial_old_hotkey_config_keeps_binding_and_adds_the_second():
     cfg = Config.loads('[stenographer.hotkey]\nbinding = "KEY_F9"\n')
     assert cfg.hotkey.binding == "KEY_F9"
     assert cfg.hotkey.general_binding == "KEY_RIGHTALT"
 
 
-def test_old_right_alt_binding_remains_agent_and_gets_a_safe_general_fallback():
+def test_old_right_alt_binding_stays_and_the_second_gets_a_safe_fallback():
     cfg = Config.loads('[stenographer.hotkey]\nbinding = "KEY_RIGHTALT"\n')
     assert cfg.hotkey.binding == "KEY_RIGHTALT"
     assert cfg.hotkey.general_binding == "KEY_RIGHTCTRL"
 
 
-def test_old_partial_config_always_gets_a_non_overlapping_general_binding():
+def test_old_partial_config_always_gets_a_non_overlapping_second_binding():
     cfg = Config.loads(
         "[stenographer.hotkey]\n"
         'binding = "KEY_RIGHTALT+KEY_F12"\n'
@@ -83,6 +83,6 @@ def test_old_partial_config_always_gets_a_non_overlapping_general_binding():
         '[stenographer.hotkey]\nbinding = "KEY_ESC+KEY_A"\ncancel_binding = "KEY_ESC"\n',
     ],
 )
-def test_profile_and_cancel_bindings_must_not_be_equal_or_subsets(content):
+def test_dictation_and_cancel_bindings_must_not_be_equal_or_subsets(content):
     with pytest.raises(Exception, match="overlap"):
         Config.loads(content)

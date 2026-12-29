@@ -13,7 +13,7 @@ from tests.cli.hub.support import _config_path, _fields, _layout_problems
 
 FAIL = "\N{MULTIPLICATION SIGN}"
 PAGE = (
-    ("KEYS", ("Agent key", "General key", "Cancel key", "Hotkey mode")),
+    ("KEYS", ("Dictation key", "Second dictation key", "Cancel key", "Hotkey mode")),
     ("AUDIO", ("Microphone", "Volume", "Sound pack", "Overlay")),
     ("TEXT", ("Vocabulary", "Restore clipboard")),
     ("REFINE", ("Refine", "Host", "Model")),
@@ -143,7 +143,7 @@ async def test_message_line_shows_the_default_of_the_selected_row_not_the_row(tm
     async with app.run_test(size=(120, 35)) as pilot:
         await _open(pilot)
         assert "default KEY_RIGHTCTRL" in _message(app)
-        row, _col = _find(app, "Agent key")
+        row, _col = _find(app, "Dictation key")
         assert "default" not in _lines(app)[row]
         await pilot.press("down")
         await pilot.pause()

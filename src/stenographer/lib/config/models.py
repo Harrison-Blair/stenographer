@@ -30,11 +30,10 @@ from stenographer.lib.refine.prompt import DEFAULT_MODEL
 
 @dataclass(frozen=True)
 class HotkeyConfig:
-    """Shared trigger behavior with one binding per built-in refine profile.
+    """Shared trigger behavior for the two dictation bindings.
 
-    ``binding`` retains its historic name for configuration compatibility. It
-    is the Agent binding; old partial configurations therefore acquire the
-    universal default profile without a migration.
+    ``binding`` and ``general_binding`` start the same dictation. The names are
+    kept for configuration compatibility.
     """
 
     binding: str = "KEY_RIGHTCTRL"
@@ -285,13 +284,13 @@ def _binding_tokens(binding: str) -> frozenset[tuple[str, int | str]]:
 
 def _validate_binding_overlap(
     path: pathlib.Path,
-    agent: str,
-    general: str,
+    binding: str,
+    general_binding: str,
     cancel: str | None,
 ) -> None:
     """Reject equal/subset chords whose edges cannot be selected unambiguously."""
 
-    bindings = [("binding", agent), ("general_binding", general)]
+    bindings = [("binding", binding), ("general_binding", general_binding)]
     if cancel is not None:
         bindings.append(("cancel_binding", cancel))
     parsed = [(name, _binding_tokens(value)) for name, value in bindings]
@@ -306,12 +305,11 @@ def _validate_binding_overlap(
 
 
 def _migrate_hotkey_defaults(merged: dict, overlay: dict, path: pathlib.Path) -> None:
-    """Give old partial configs a non-conflicting General chord.
+    """Give old partial configs a non-conflicting ``general_binding``.
 
-    Before profiles, ``binding`` could itself be Right Alt. Keep it as the
-    Agent binding after upgrade. If no explicit General binding exists, select
-    the normal Right Alt default unless it overlaps Agent or cancel. Then use
-    the first conservative fallback.
+    An old ``binding`` could itself be Right Alt, and it is kept. If no explicit
+    ``general_binding`` exists, select the normal Right Alt default unless it
+    overlaps ``binding`` or cancel. Then use the first conservative fallback.
     """
 
     raw_hotkey = overlay.get("hotkey")
@@ -342,7 +340,7 @@ def _migrate_hotkey_defaults(merged: dict, overlay: dict, path: pathlib.Path) ->
     raise ConfigError(
         path,
         "hotkey.general_binding",
-        "no non-overlapping implicit General binding is available; configure one explicitly",
+        "no non-overlapping default is available; configure one explicitly",
     )
 
 

@@ -209,8 +209,8 @@ class Daemon:
         listener = plat.hotkey_listener(
             lock=threading.RLock(),
             bindings={
-                "agent": parse_binding(cfg.hotkey.binding, keys),
-                "general": parse_binding(
+                "binding": parse_binding(cfg.hotkey.binding, keys),
+                "general_binding": parse_binding(
                     cfg.hotkey.general_binding, keys, setting="hotkey.general_binding"
                 ),
             },
