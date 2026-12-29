@@ -89,6 +89,8 @@ _GUIDANCE = HostGuidance(
     service_start_command="systemctl --user start stenographer.service",
     service_restart_command="systemctl --user restart stenographer.service",
     service_log_command="journalctl --user -u stenographer -f",
+    release_update_command="curl install | bash",
+    source_update_command="git pull",
     run_with_config=lambda path: f"STENOGRAPHER_CONFIG={path} stenographer run",
 )
 _OVERLAY_GUIDANCE = OverlayGuidance(
@@ -129,6 +131,8 @@ _OTHER_GUIDANCE = HostGuidance(
     service_start_command="agentctl start",
     service_restart_command="agentctl restart",
     service_log_command="agentctl logs",
+    release_update_command="agentctl update",
+    source_update_command="agentctl rebuild",
     run_with_config=lambda path: f"with-config {path}",
 )
 _OTHER_OVERLAY_GUIDANCE = OverlayGuidance(

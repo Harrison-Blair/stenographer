@@ -100,6 +100,10 @@ class Platform(Protocol):
         """Run host commands to completion, for the explicit ASR model build."""
         ...
 
+    def redirect_target(self, url: str) -> str:
+        """The URL that one HEAD request to *url* redirects to; empty when it fails."""
+        ...
+
     # --- process / lifecycle ---
     def asr_transport(self) -> AsrTransport:
         """The shared native ASR transport, resolved lazily by each provider."""

@@ -22,12 +22,18 @@ def bundled_icon_path() -> pathlib.Path:
     return pathlib.Path(str(files("stenographer"))) / "assets" / "icons" / "stenographer.png"
 
 
-def build_notify_command(message: str, icon: str | None = None) -> list[str]:
-    """The ``notify-send`` argv for a critical notification. PURE."""
-    argv = ["notify-send", "-a", "Stenographer", "-u", "critical"]
+def build_notify_command(
+    message: str,
+    icon: str | None = None,
+    *,
+    title: str = "Stenographer",
+    urgency: str = "critical",
+) -> list[str]:
+    """The ``notify-send`` argv for a notification. PURE."""
+    argv = ["notify-send", "-a", "Stenographer", "-u", urgency]
     if icon is not None:
         argv += ["-i", icon]
-    return [*argv, "Stenographer", message]
+    return [*argv, title, message]
 
 
 class NotifySendNotifier:
@@ -49,13 +55,19 @@ class NotifySendNotifier:
             return None
 
     def error(self, message: str) -> None:
-        """Show *message* as a critical notification, non-blocking.
+        """Show *message* as a critical notification, non-blocking."""
+        self._send(build_notify_command(message, self._icon))
 
-        No-op when unavailable; failures are swallowed to log.debug (a broken
+    def info(self, title: str, message: str) -> None:
+        """Show *message* under *title* at normal urgency, non-blocking."""
+        self._send(build_notify_command(message, self._icon, title=title, urgency="normal"))
+
+    def _send(self, argv: list[str]) -> None:
+        """No-op when unavailable; failures are swallowed to log.debug (a broken
         notifier must never take the daemon down)."""
         if not self._available:
             return
         try:
-            spawn_detached(build_notify_command(message, self._icon))
+            spawn_detached(argv)
         except OSError as exc:
             log_failure(log, logging.DEBUG, "notify: send_failed", exc, safe=True)

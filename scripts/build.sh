@@ -27,6 +27,10 @@ fi
 .venv/bin/python scripts/sound_asset_guard.py src/stenographer/assets/sounds
 # The speaker model is pinned by size and sha256 and kept between builds.
 .venv/bin/python -I scripts/fetch_speaker_model.py
+# The spec bundles the release that this build is based on, for the hub's release check.
+mkdir -p build
+git describe --tags --abbrev=0 --match 'v[0-9]*' > build/base_release 2>/dev/null \
+    || rm -f build/base_release
 
 if [[ "${VERBOSE}" -eq 1 ]]; then
     .venv/bin/pyinstaller --noconfirm --clean packaging/stenographer.spec

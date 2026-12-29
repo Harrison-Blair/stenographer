@@ -20,6 +20,8 @@ GUIDANCE = HostGuidance(
     service_start_command="steno-agent start",
     service_restart_command="steno-agent restart",
     service_log_command="steno-agent logs -f",
+    release_update_command="steno-agent update",
+    source_update_command="steno-agent rebuild",
     run_with_config=lambda path: f"STENO_CONFIG={path} stenographer run",
 )
 
