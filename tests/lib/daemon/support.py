@@ -209,7 +209,7 @@ class _Deliverer:
         self.delivered: list[str] = []
         self.last_timings: DeliveryTimings | None = None
 
-    def deliver(self, text: str, *, original=None, on_copied=None, cancelled=None) -> bool:
+    def deliver(self, text: str, *, on_copied=None, cancelled=None) -> bool:
         self.delivered.append(text)
         self.last_timings = DeliveryTimings(
             copy_ms=8.0, release_wait_ms=30.0, release_timeout=False

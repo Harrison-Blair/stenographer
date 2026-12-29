@@ -73,9 +73,8 @@ class RefineConfig:
 
 @dataclass(frozen=True)
 class DeliveryConfig:
-    """The clipboard around a paste: the Agent original copy and the restore."""
+    """The clipboard around a paste: the restore of the previous item."""
 
-    copy_original: bool = True
     restore_clipboard: bool = True
 
 
@@ -428,7 +427,6 @@ def _build_live(table: dict, path: pathlib.Path) -> LiveConfig:
 def _build_delivery(table: dict, path: pathlib.Path) -> DeliveryConfig:
     r = _Reader(table, path, "delivery")
     return DeliveryConfig(
-        copy_original=r.bool("copy_original"),
         restore_clipboard=r.bool("restore_clipboard"),
     )
 

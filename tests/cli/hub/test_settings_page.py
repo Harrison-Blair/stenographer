@@ -15,7 +15,7 @@ FAIL = "\N{MULTIPLICATION SIGN}"
 PAGE = (
     ("KEYS", ("Agent key", "General key", "Cancel key", "Hotkey mode")),
     ("AUDIO", ("Microphone", "Volume", "Sound pack", "Overlay")),
-    ("TEXT", ("Vocabulary", "Copy original", "Restore clipboard")),
+    ("TEXT", ("Vocabulary", "Restore clipboard")),
     ("REFINE", ("Refine", "Host", "Model")),
     ("RECORDING", ("Echo filter", "Meter floor dBFS")),
     ("SYSTEM", ("Usage history", "Idle unload")),

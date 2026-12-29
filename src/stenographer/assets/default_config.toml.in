@@ -28,7 +28,6 @@ model = "gemma4:e2b"           # pull it with `stenographer model download --ref
 vocabulary = []                # terms refine spells exactly as written, e.g. ["PipeWire"]
 
 [stenographer.delivery]
-copy_original = true           # Agent: copy the unrefined transcript first, for clipboard history
 restore_clipboard = true       # put the previous clipboard item back after each paste
 
 [stenographer.analytics]

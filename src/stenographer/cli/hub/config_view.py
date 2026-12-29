@@ -27,7 +27,6 @@ _LABELS = {
     "feedback.spectrum_floor_dbfs": "Meter floor dBFS",
     "feedback.sound_pack": "Sound pack",
     "analytics.enabled": "Usage history",
-    "delivery.copy_original": "Copy original",
     "delivery.restore_clipboard": "Restore clipboard",
 }
 _UNITS = {"asr.idle_unload_seconds": "s"}

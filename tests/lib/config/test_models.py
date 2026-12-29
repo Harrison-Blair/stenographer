@@ -37,7 +37,7 @@ def test_defaults_match_spec():
     assert d.feedback.spectrum_floor_dbfs == -45.0
     assert d.feedback.sound_pack == "minimal-ui"
     assert d.analytics == AnalyticsConfig(True)
-    assert d.delivery == DeliveryConfig(True, True)
+    assert d.delivery == DeliveryConfig(True)
     assert d.live == LiveConfig(echo_filter=True)
 
 
@@ -193,9 +193,9 @@ def test_empty_string_is_unset(tmp_path):
         ),
         ('[stenographer.hotkey]\nmode = "toggle"', "hotkey", {"mode": "toggle"}),
         (
-            "[stenographer.delivery]\ncopy_original = false\nrestore_clipboard = false",
+            "[stenographer.delivery]\nrestore_clipboard = false",
             "delivery",
-            {"copy_original": False, "restore_clipboard": False},
+            {"restore_clipboard": False},
         ),
         ("[stenographer.live]\necho_filter = false", "live", {"echo_filter": False}),
     ],
@@ -244,7 +244,6 @@ def test_a_removed_diarize_mic_key_loads_as_ignored_text(tmp_path, value):
         *[
             (f"[stenographer.delivery]\n{line}", key)
             for line, key in [
-                ('copy_original = "yes"', "delivery.copy_original"),
                 ("restore_clipboard = 1", "delivery.restore_clipboard"),
             ]
         ],

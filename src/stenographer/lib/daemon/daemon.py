@@ -263,7 +263,6 @@ class Daemon:
             play_cue=self._cue,
             cancelled=self._cancel_pending,
             cancel_state=lambda: cancel_state(shutting_down=self._stop_event.is_set()),
-            copy_original=self._cfg.delivery.copy_original,
         )
 
     def _cue(self, name: str) -> None:

@@ -67,7 +67,6 @@ class UtterancePipeline:
         play_cue: Callable[[str], None],
         cancelled: Callable[[], bool],
         cancel_state: Callable[[], OverlayState],
-        copy_original: bool = True,
     ) -> None:
         # The dictation VAD: the seconds of speech in a capture. It only decides.
         self._speech_seconds = speech_seconds
@@ -80,7 +79,6 @@ class UtterancePipeline:
         self._play_cue = play_cue
         self._cancelled = cancelled
         self._cancel_state = cancel_state
-        self._copy_original = copy_original
         self._refine_display_state: OverlayState | None = None
         self.delivered = False
 
@@ -142,14 +140,8 @@ class UtterancePipeline:
             if self._cancelled():
                 return cancelled_outcome()
             text, transcript_nonempty = self._format(result, record)
-            original = None
             if transcript_nonempty:
-                formatted = text
                 text = self._refine(text, record)
-                # The history keeps the original one entry behind the refined
-                # text.
-                if self._copy_original and text != formatted:
-                    original = formatted
                 if self._cancelled():
                     return cancelled_outcome()
                 self._publish_state(OverlayState.DELIVERING)
@@ -158,7 +150,6 @@ class UtterancePipeline:
                 deliver_result = (
                     self._deliverer.deliver(
                         text,
-                        original=original,
                         on_copied=lambda: self._clipboard_checkpoint(record),
                         cancelled=self._cancelled,
                     )

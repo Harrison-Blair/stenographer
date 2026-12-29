@@ -75,25 +75,23 @@ class Deliverer:
         self,
         text: str,
         *,
-        original: str | None = None,
         on_copied: Callable[[], None] | None = None,
         cancelled: Callable[[], bool] | None = None,
     ) -> bool:
         """Deliver *text* at the cursor. Return True once the chord is sent.
 
         Empty text is success-shaped upstream: return False, no side effects.
-        A non-empty *original* is copied first, best effort, so a clipboard
-        history keeps it one entry behind *text*. A failed copy of *text*
-        returns False WITHOUT sending the chord (the copy-confirmed-before-paste
-        rule) — a chord after a failed copy pastes stale clipboard content. On
-        a release-wait timeout, proceed anyway: the copy is already confirmed.
+        A failed copy of *text* returns False WITHOUT sending the chord (the
+        copy-confirmed-before-paste rule) — a chord after a failed copy pastes
+        stale clipboard content. On a release-wait timeout, proceed anyway: the
+        copy is already confirmed.
         """
         self.last_timings = None
         self._snapshot = None
         self._chord_attempted = False
         if not text or (cancelled is not None and cancelled()):
             return False
-        self._written = frozenset(item.encode("utf-8") for item in (text, original) if item)
+        self._written = frozenset({text.encode("utf-8")})
         snapshot_ms: float | None = None
         if self._read is not None:
             snapshot_started_at = time.perf_counter()
@@ -107,30 +105,6 @@ class Deliverer:
             if cancelled is not None and cancelled():
                 self._snapshot = None
                 return False
-        original_copied: bool | None = None
-        original_copy_ms: float | None = None
-        if original:
-            original_started_at = time.perf_counter()
-            try:
-                original_copied = self._copy(original)
-            except Exception as exc:
-                original_copied = False
-                log_failure(log, logging.WARNING, "deliver: original_copy_failed", exc, safe=False)
-            else:
-                if not original_copied:
-                    log.warning(fmt_event("deliver", "original_copy_failed"))
-            original_copy_ms = (time.perf_counter() - original_started_at) * 1000.0
-            # A slow copy must never lead to a second write after a cancel.
-            if cancelled is not None and cancelled():
-                self.last_timings = DeliveryTimings(
-                    0.0,
-                    None,
-                    None,
-                    snapshot_ms=snapshot_ms,
-                    original_copied=original_copied,
-                    original_copy_ms=original_copy_ms,
-                )
-                return False
         copy_started_at = time.perf_counter()
         copied = False
         try:
@@ -143,14 +117,10 @@ class Deliverer:
                 None,
                 copied=copied,
                 snapshot_ms=snapshot_ms,
-                original_copied=original_copied,
-                original_copy_ms=original_copy_ms,
             )
             self.last_timings = timings
         if not copied:
             return False
-        # Confirmed, so the original now is an older entry the user may choose again.
-        self._written = frozenset({text.encode("utf-8")})
         if on_copied is not None:
             on_copied()
         if self._wait_released is not None:
