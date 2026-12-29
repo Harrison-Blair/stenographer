@@ -77,6 +77,19 @@ def test_write_audio_round_trips_float_samples_and_creates_private_flac(tmp_path
     assert audio_path.stat().st_mode & 0o777 == 0o600
 
 
+def test_rejected_start_discards_only_padding_and_keeps_even_silent_capture(tmp_path):
+    padding = _open_writer(tmp_path)
+    padding.write_silence("system", 0.25)
+    captured = _open_writer(tmp_path)
+    captured.write_audio("mic", np.zeros(512, np.float32))
+    captured.close(rejected=True)
+    padding.close(rejected=True)
+
+    assert not padding.path.exists()
+    assert soundfile.info(captured.path / "mic.flac").frames == 512
+    assert (captured.path / "transcript.md").is_file()
+
+
 def test_write_silence_creates_requested_number_of_zero_samples(tmp_path):
     writer = _open_writer(tmp_path)
     writer.write_silence("system", 0.25)

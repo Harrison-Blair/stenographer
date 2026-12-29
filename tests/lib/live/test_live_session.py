@@ -67,9 +67,9 @@ class FakeWriter:
         self.renames.append(dict(labels))
         self._writer.relabel(labels)
 
-    def close(self):
+    def close(self, *, rejected=False):
         self.closed = True
-        self._writer.close()
+        self._writer.close(rejected=rejected)
 
 
 class FakeMicCapture:
@@ -240,6 +240,9 @@ class FakeSegmenter:
 
 
 class FakeWorker:
+    idle_unload_deadline = None
+    process_ids = ()
+
     def __init__(self, _cfg, *, transport):
         assert transport is not None
         self.events = []
