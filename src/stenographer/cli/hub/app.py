@@ -7,7 +7,7 @@ import asyncio
 import logging
 import pathlib
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import ClassVar
 
 from textual.app import App
@@ -369,15 +369,16 @@ class HubApp(App[None]):
             return f"{self.restart_failures[-1]} Quit again to close the hub."
         return None
 
-    def _ask_to_quit(self, failures: tuple[int, int]) -> None:
+    def _ask_to_quit(self, failures: tuple[int, int], confirmed_jobs: tuple | None = None) -> None:
         """Ask about unsaved changes and running work, one question at a time; then quit.
 
-        ``failures`` are the counts from when the user asked to quit.
+        ``failures`` are the counts from when the user asked to quit. ``confirmed_jobs`` are the
+        file jobs that the user agreed to cancel, ``None`` before a question.
         """
         if not self.settings_screen.commit_input():
             return
         if self.config_editor.dirty:
-            self._prompt_unsaved(lambda: self._ask_to_quit(failures))
+            self._prompt_unsaved(lambda: self._ask_to_quit(failures, confirmed_jobs))
             return
         recording = self.services.recording
         work = []
@@ -385,13 +386,16 @@ class HubApp(App[None]):
             work.append(("recording", "Stop and save the recording."))
         if getattr(self.services, "stopping_sessions", ()):
             work.append(("saving", "Finish saving the stopped recordings."))
-        if self.library_screen.files_running:
+        files_running = self.library_screen.files_running
+        if files_running and (work or self._has_unconfirmed_job(confirmed_jobs)):
             work.append(("files", "Cancel the running file job."))
         if not work:
             if self._restarts():
-                self._start_quit(failures)
+                self._start_quit(self._finish_work_and_quit(failures, confirmed_jobs))
             elif reason := self._new_failure(failures):
                 self._quit_step_failed(reason)
+            elif files_running:
+                self._start_quit(self._cancel_files_and_quit(failures, confirmed_jobs))
             else:
                 self.exit()
             return
@@ -411,15 +415,21 @@ class HubApp(App[None]):
     def _confirm_quit(self, work: str, failures: tuple[int, int], confirmed: bool | None) -> None:
         log.info(fmt_event("hub", "quit_confirmed", work=work, confirmed=bool(confirmed)))
         if confirmed:
-            self._start_quit(failures)
+            jobs = self.library_screen.active_jobs
+            self._start_quit(self._finish_work_and_quit(failures, jobs))
 
-    def _start_quit(self, failures: tuple[int, int]) -> None:
-        self._switch("record")
-        self.run_worker(
-            self._finish_work_and_quit(failures),
-            name="quit-work",
-            group="hub-work",
+    def _has_unconfirmed_job(self, confirmed_jobs: tuple | None) -> bool:
+        """Return whether a file job runs, or starts, that the user did not agree to cancel."""
+        library = self.library_screen
+        return (
+            confirmed_jobs is None
+            or library.files_submitting > 0
+            or any(job not in confirmed_jobs for job in library.active_jobs)
         )
+
+    def _start_quit(self, work: Coroutine[None, None, None]) -> None:
+        self._switch("record")
+        self.run_worker(work, name="quit-work", group="hub-work")
 
     def _restarts(self) -> list[Worker]:
         """Return the worker that restarts the dictation service, if one runs."""
@@ -429,7 +439,9 @@ class HubApp(App[None]):
         self.activity_status = status
         self.refresh_view()
 
-    async def _finish_work_and_quit(self, failures: tuple[int, int]) -> None:
+    async def _finish_work_and_quit(
+        self, failures: tuple[int, int], confirmed_jobs: tuple | None
+    ) -> None:
         services = self.services
         if services.recording:
             self._show_quit_status("Saving recording...")
@@ -442,28 +454,35 @@ class HubApp(App[None]):
         if getattr(services, "stopping_sessions", ()):
             self._show_quit_status("Saving recordings...")
             await asyncio.to_thread(services.wait_for_stops)
+        if restarts := self._restarts():
+            self._show_quit_status("Restarting dictation...")
+            await self.workers.wait_for_complete(restarts)
         # A stop that failed after the question opened: Record must show it before the hub leaves.
         if reason := self._new_failure(failures):
             self._quit_step_failed(reason)
             return
-        if self.library_screen.files_running:
-            self._show_quit_status("Canceling the file job...")
-            try:
-                await asyncio.to_thread(services.cancel_files)
-            except Exception as exc:
-                log_failure(log, logging.ERROR, "hub: files_cancel_failed", exc, safe=True)
-                self._quit_step_failed(f"Could not cancel the file job: {exc}")
-                return
-        if restarts := self._restarts():
-            self._show_quit_status("Restarting dictation...")
-            await self.workers.wait_for_complete(restarts)
         self.activity_status = None
         if self.screen is not self.current_hub_screen:
             # The user opened a dialog during the wait, and the quit keys do not act in one.
             self._quit_step_failed("The hub stays open for this dialog. Quit again to close it.")
             return
         # Settings and Library stay usable during the wait, so look again.
-        self._ask_to_quit(failures)
+        self._ask_to_quit(failures, confirmed_jobs)
+
+    async def _cancel_files_and_quit(
+        self, failures: tuple[int, int], confirmed_jobs: tuple | None
+    ) -> None:
+        """Cancel the confirmed file jobs as the last step: the file service then takes no more."""
+        self._show_quit_status("Canceling the file job...")
+        try:
+            await asyncio.to_thread(self.services.cancel_files)
+        except Exception as exc:
+            log_failure(log, logging.ERROR, "hub: files_cancel_failed", exc, safe=True)
+            self._quit_step_failed(f"Could not cancel the file job: {exc}")
+            return
+        self.activity_status = None
+        # This closes the hub, unless the user changed a setting during the cancel.
+        self._ask_to_quit(failures, confirmed_jobs)
 
     def _quit_step_failed(self, message: str) -> None:
         self.notify(message, severity="error")

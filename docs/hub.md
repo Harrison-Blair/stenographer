@@ -116,14 +116,16 @@ Press `q`, `ctrl+c`, or `ctrl+q` to quit. When work is active, the hub asks one
 question that lists each action: stop and save the recording, finish saving the
 stopped recordings, and cancel the running file job. Press `y`, `q`, `ctrl+c`, or
 `ctrl+q` (or click the confirm button) to run the actions in order and quit;
-press `n` or `escape` (or click the cancel button) to keep working. If a
-recording cannot save or the file job cannot cancel, a notice shows the error and
-the hub stays open. A
-cancelled file job does not leave a partial output file. The hub then waits for
-a restart of dictation that still runs. If a restart fails after you press the
+press `n` or `escape` (or click the cancel button) to keep working.
+
+The hub first saves the recordings, then waits for a restart of dictation that
+still runs. If a recording cannot save, or a restart fails after you press the
 quit key, the hub stays open with the reason; quit again to close it. If you
 change a setting or start new work during the wait, the hub asks again before it
-closes; it also stays open for a dialog that you opened. If a start, stop, or
+closes; it also stays open for a dialog that you opened. The hub cancels the file
+job last, so the job goes on if the hub stays open for one of these reasons. A
+cancelled file job does not leave a partial output file. If the file job cannot
+cancel, a notice shows the error and the hub stays open. If a start, stop, or
 save operation is still in progress, wait for its status to finish before you
 send another quit key.
 

@@ -1436,5 +1436,9 @@ class LibraryScreen(HubScreen):
         app.refresh_view()
 
     @property
+    def active_jobs(self) -> tuple:
+        return tuple(job for job in self._jobs() if job.state in ACTIVE_JOB_STATES)
+
+    @property
     def files_running(self) -> bool:
         return self.files_submitting > 0 or bool(getattr(self.app.services, "files_running", False))

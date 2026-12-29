@@ -24,6 +24,7 @@ from stenographer.lib.config.models import Config
 from stenographer.lib.sessions import SessionStore
 from tests.cli.hub.support import _config_path, _screen_text
 from tests.cli.hub.test_record_screen import FakeLiveSession, FakePlatform, _app, _until
+from tests.lib.files.test_engine import _audio, _engine, _file_asr_process
 
 RESTARTED = "Saved. Dictation restarted."
 NOT_STARTED = "Dictation did not start. Open Checks."
@@ -74,7 +75,7 @@ class DictationHost(FakePlatform):
             self.state = self.stopped_state
 
 
-def _hub(tmp_path, content=None, **kwargs):
+def _hub(tmp_path, content=None, files_engine=None, **kwargs):
     """Return the hub on real services, and its fake host."""
     path = _config_path(tmp_path, content)
     host = DictationHost(tmp_path, path)
@@ -85,6 +86,7 @@ def _hub(tmp_path, content=None, **kwargs):
         session_factory=lambda _config, **options: FakeLiveSession(root, 1, **options),
         session_store=SessionStore(root),
         device_query=lambda: [],
+        files_engine_factory=lambda _config, **_options: files_engine,
     )
     kwargs.setdefault("doctor_probe", lambda _config: DoctorReport((), ()))
     app = _app(
@@ -629,6 +631,124 @@ async def test_quit_does_not_close_over_a_dialog_from_during_its_wait(tmp_path):
         await _until(pilot, lambda: any("Quit again" in text for text in _notices(app)))
         assert app.is_running
         assert app.screen is dialog
+
+
+class FileJobs:
+    """A real file engine whose first decode waits for its release."""
+
+    def __init__(self, tmp_path):
+        self.tmp_path = tmp_path
+        self.decoding = threading.Event()
+        self.release = threading.Event()
+        process = _file_asr_process(started=self.decoding, release=self.release)
+        self.engine = _engine(tmp_path, process)
+
+    def submit(self, app, name):
+        return app.services.submit_file(_audio(self.tmp_path / name), diarize=False)
+
+
+@pytest.fixture
+def file_jobs(tmp_path):
+    jobs = FileJobs(tmp_path)
+    yield jobs
+    jobs.release.set()
+    jobs.engine.close()
+
+
+async def _wait_of_quit_with_a_file_job(pilot, host, file_jobs):
+    """Quit during a restart, and say yes to the cancel of a running file job."""
+    app = pilot.app
+    job = file_jobs.submit(app, "first.wav")
+    await _until(pilot, file_jobs.decoding.is_set)
+    await _change(pilot)
+    await pilot.press("ctrl+s", "q")
+    await _until(pilot, lambda: isinstance(app.screen, QuitConfirm))
+    assert "Cancel the running file job." in _screen_text(app)
+    await pilot.press("y")
+    await _until(pilot, lambda: "Restarting dictation..." in _screen_text(app))
+    return job
+
+
+@pytest.mark.parametrize("reason", ["failed restart", "new edit", "dialog"])
+async def test_a_quit_that_stays_open_keeps_the_file_job_and_takes_new_ones(
+    tmp_path, file_jobs, reason
+):
+    app, host = _hub(tmp_path, files_engine=file_jobs.engine)
+    host.release.clear()
+    host.stays_up = [reason != "failed restart"]
+    async with app.run_test(size=(150, 45)) as pilot:
+        job = await _wait_of_quit_with_a_file_job(pilot, host, file_jobs)
+        if reason == "new edit":
+            await _change(pilot, "refine.model", "small")
+        elif reason == "dialog":
+            await pilot.press("3")
+            app.settings_screen.open_setting("refine.vocabulary")
+            await pilot.press("enter")
+        host.release.set()
+        if reason == "new edit":
+            await _until(pilot, lambda: isinstance(app.screen, ConfigPrompt))
+            await pilot.press("escape")
+        else:
+            await _until(pilot, lambda: any("Quit again" in text for text in _notices(app)))
+        await pilot.pause()
+        assert app.is_running
+        assert app.activity_status is None
+        assert job.state == "running"
+        later = file_jobs.submit(app, "later.wav")
+        file_jobs.release.set()
+        await _until(pilot, lambda: later.state == "completed")
+        assert job.state == "completed"
+
+
+@pytest.mark.parametrize("edit", [False, True])
+async def test_quit_asks_once_about_a_file_job_and_cancels_it_last(tmp_path, file_jobs, edit):
+    app, host = _hub(tmp_path, files_engine=file_jobs.engine)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        job = await _wait_of_quit_with_a_file_job(pilot, host, file_jobs)
+        assert not job.cancel_requested
+        if edit:
+            await _change(pilot, "refine.model", "small")
+        host.release.set()
+        if edit:
+            await _until(pilot, lambda: isinstance(app.screen, ConfigPrompt))
+            await pilot.press("s")
+        await _until(pilot, lambda: job.cancel_requested)
+        assert len(host.started_with) == (2 if edit else 1)
+        file_jobs.release.set()
+        await _closed(pilot)
+    assert job.state == "cancelled"
+
+
+async def test_quit_asks_again_about_a_file_job_that_the_question_did_not_have(tmp_path, file_jobs):
+    app, host = _hub(tmp_path, files_engine=file_jobs.engine)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        job = await _wait_of_quit_with_a_file_job(pilot, host, file_jobs)
+        later = file_jobs.submit(app, "later.wav")
+        host.release.set()
+        await _until(pilot, lambda: isinstance(app.screen, QuitConfirm))
+        await pilot.press("n")
+        await pilot.pause()
+        assert app.is_running
+        assert (job.state, later.state) == ("running", "queued")
+
+
+async def test_quit_asks_about_a_change_from_during_the_cancel_of_a_file_job(tmp_path, file_jobs):
+    app, _host = _hub(tmp_path, files_engine=file_jobs.engine)
+    async with app.run_test(size=(150, 45)) as pilot:
+        job = file_jobs.submit(app, "first.wav")
+        await _until(pilot, file_jobs.decoding.is_set)
+        await pilot.press("q")
+        await pilot.pause()
+        await pilot.press("y")
+        await _until(pilot, lambda: job.cancel_requested)
+        await _change(pilot, "refine.model", "small")
+        file_jobs.release.set()
+        await _until(pilot, lambda: isinstance(app.screen, ConfigPrompt))
+        await pilot.press("s")
+        await _closed(pilot)
+    assert _saved(app).refine.model == "small"
 
 
 # The write of the defaults
