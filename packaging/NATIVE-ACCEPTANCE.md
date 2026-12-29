@@ -7,7 +7,8 @@ acceptance.
 
 Before release, record real installation/uninstallation, microphone, keyboard,
 clipboard, service behavior, and helper crash isolation for each release target.
-Verify dictation in hold, toggle, and hybrid modes, including the maximum-duration
+Verify toggle dictation (a press starts, a release does nothing, the next press
+stops), including the maximum-duration
 cap, and the pill's appearance, spectrum, loading animation, and disappearance.
 On Hyprland, verify that the pill opens 32 px below the pointer on the monitor
 under the pointer, including a rotated monitor, stays on that monitor at each

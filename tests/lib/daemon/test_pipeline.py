@@ -147,7 +147,7 @@ def test_feedback_failures_preserve_the_already_delivered_outcome(daemon_logs):
     # Seen to fail when the wrapper's default ERROR overwrote DELIVERED because
     # the exception prevented the pipeline's return-value assignment.
     daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0))
-    record = UtteranceRecord(utt=1, started_at=time.perf_counter(), source="hotkey", mode="hold")
+    record = UtteranceRecord(utt=1, started_at=time.perf_counter(), source="hotkey")
     daemon._record = record
     daemon._utterance_id = record.utt
     daemon._busy = True
@@ -269,7 +269,6 @@ def _record() -> UtteranceRecord:
         started_at=time.perf_counter(),
         stopped_at=time.perf_counter(),
         source="hotkey",
-        mode="hold",
     )
 
 

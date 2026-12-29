@@ -5,9 +5,6 @@ from __future__ import annotations
 
 import re
 
-ALLOWED_HOTKEY_MODES: frozenset[str] = frozenset({"hold", "toggle", "hybrid"})
-
-
 MIN_SPECTRUM_FLOOR_DBFS = -96.0
 
 

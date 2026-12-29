@@ -23,13 +23,12 @@ class ChordTracker:
     """Edge reporter over one held-key union and multiple named bindings.
 
     A binding's rising edge selects its name and reports start; its falling
-    edge reports stop with that same name. The daemon decides what those edges
-    mean in hold, toggle, or hybrid mode.
+    edge only re-arms the next press.
 
     An optional cancel chord is watched over the same held-key
     union and reports its rising edge to ``on_cancel``. It is a separate
     vocabulary, not a mode: what a cancel does to a session is the daemon's
-    decision, exactly as with the start/stop edges.
+    decision, exactly as with the start edge.
 
     Held keys are unioned across input devices under _held_lock (a press on
     one device may release on another). Edges are computed under the shared
@@ -44,13 +43,11 @@ class ChordTracker:
         lock: threading.RLock,
         bindings: dict[str, frozenset[int]],
         on_binding_start: Callable[[str], None],
-        on_binding_stop: Callable[[str], None],
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> None:
         self._bindings = dict(bindings)
         self._on_binding_start = on_binding_start
-        self._on_binding_stop = on_binding_stop
         self._binding_keys = frozenset().union(*self._bindings.values())
         self._lock = lock
         self._cancel = cancel
@@ -140,8 +137,8 @@ class ChordTracker:
                     name: chord_active(self._held, chord) for name, chord in self._bindings.items()
                 }
                 # Only the settled state: the synthesized release above exists
-                # to re-arm the session chord, whose falling edge ends a
-                # recording. A cancel key reported held twice without a release
+                # to re-arm the session chord, so that the repeated press is a
+                # new edge. A cancel key reported held twice without a release
                 # is one press, not two cancels.
                 cancel_active = chord_active(self._held, self._cancel)
             if stuck:
@@ -172,7 +169,6 @@ class ChordTracker:
             if selected is not None and not active[selected]:
                 self._binding_active[selected] = False
                 self._selected_binding = None
-                self._on_binding_stop(selected)
             if self._selected_binding is None:
                 for name in self._bindings:
                     if active[name] and not self._binding_active[name]:

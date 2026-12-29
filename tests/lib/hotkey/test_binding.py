@@ -99,13 +99,12 @@ def _tracker(chord: frozenset[int], *devices: int) -> tuple[ChordTracker, list[s
     tracker = make_tracker(
         {"default": chord},
         on_start=lambda _name: events.append("start"),
-        on_stop=lambda _name: events.append("stop"),
         devices=devices,
     )
     return tracker, events
 
 
-def test_tracker_reports_one_edge_per_chord_transition():
+def test_tracker_reports_one_start_per_press_and_re_arms_on_release():
     tracker, events = _tracker(frozenset({29, 30}), 1)
     assert tracker._key_event(1, 29, 1) is True
     assert events == []
@@ -113,19 +112,22 @@ def test_tracker_reports_one_edge_per_chord_transition():
     assert events == ["start"]
     tracker._key_event(1, 30, 2)  # autorepeat never re-fires
     tracker._key_event(1, 29, 0)
-    assert events == ["start", "stop"]
+    assert events == ["start"]
     assert tracker.wait_binding_released(timeout=0.0) is False  # 30 still held
+    tracker._key_event(1, 29, 1)  # the chord closes again: a new press
+    assert events == ["start", "start"]
+    tracker._key_event(1, 29, 0)
     tracker._key_event(1, 30, 0)
     assert tracker.wait_binding_released(timeout=0.0) is True
 
 
 def test_tracker_synthesizes_missed_release_on_repeated_keydown():
     # A second keydown with no keyup in between means a release was lost:
-    # the tracker reports stop then start, not a silent continuation.
+    # the tracker reports a new press, not a silent continuation.
     tracker, events = _tracker(frozenset({100}), 1)
     tracker._key_event(1, 100, 1)
     tracker._key_event(1, 100, 1)
-    assert events == ["start", "stop", "start"]
+    assert events == ["start", "start"]
 
 
 def test_tracker_unions_devices_and_releases_across_them():
@@ -134,8 +136,9 @@ def test_tracker_unions_devices_and_releases_across_them():
     tracker._key_event(1, 100, 1)
     assert events == ["start"]
     tracker._key_event(2, 100, 0)
-    assert events == ["start", "stop"]
     assert tracker._held == set()
+    tracker._key_event(2, 100, 1)
+    assert events == ["start", "start"]
 
 
 def test_tracker_rejects_unregistered_device():
@@ -166,7 +169,6 @@ def test_tracker_keeps_cancel_and_main_chords_independent_while_held():
     tracker = make_tracker(
         {"default": frozenset({29, 30})},
         on_start=lambda _name: events.append("start"),
-        on_stop=lambda _name: events.append("stop"),
         cancel=frozenset({1}),
         on_cancel=lambda: events.append("cancel"),
     )
@@ -178,7 +180,7 @@ def test_tracker_keeps_cancel_and_main_chords_independent_while_held():
     tracker._key_event(1, 29, 0)
     tracker._key_event(1, 1, 0)
 
-    assert events == ["cancel", "start", "stop"]
+    assert events == ["cancel", "start"]
 
 
 class _HandoffLock:
@@ -293,7 +295,6 @@ def test_two_readers_seeing_the_same_press_dispatch_only_one_edge():
     tracker = ChordTracker(
         bindings={"default": frozenset({100})},
         on_binding_start=lambda _name: events.append("start"),
-        on_binding_stop=lambda _name: events.append("stop"),
         lock=lock,
         cancel=frozenset({1}),
         on_cancel=lambda: events.append("cancel"),

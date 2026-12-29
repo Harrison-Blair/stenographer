@@ -88,7 +88,6 @@ class EvdevHotkeyListener(ChordTracker):
         lock: threading.RLock,
         bindings: dict[str, frozenset[int]],
         on_binding_start: Callable[[str], None],
-        on_binding_stop: Callable[[str], None],
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> None:
@@ -96,7 +95,6 @@ class EvdevHotkeyListener(ChordTracker):
             lock=lock,
             bindings=bindings,
             on_binding_start=on_binding_start,
-            on_binding_stop=on_binding_stop,
             cancel=cancel,
             on_cancel=on_cancel,
         )

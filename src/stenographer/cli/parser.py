@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="stenographer",
-        description="Local, offline push-to-talk dictation.",
+        description="Local, offline dictation.",
     )
     parser.add_argument("--version", action="version", version=__version__)
 

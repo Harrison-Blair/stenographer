@@ -226,11 +226,8 @@ class _Deliverer:
     def close(self) -> None: ...
 
 
-def _daemon(
-    *, result=None, error=None, samples=_SPEECH, mode="hold", refiner=None, speech=1.0
-) -> Daemon:
+def _daemon(*, result=None, error=None, samples=_SPEECH, refiner=None, speech=1.0) -> Daemon:
     cfg = _no_network_cfg()
-    cfg = dataclasses.replace(cfg, hotkey=dataclasses.replace(cfg.hotkey, mode=mode))
     daemon = Daemon(
         cfg=cfg,
         feedback=_Feedback(),
@@ -326,7 +323,6 @@ class _Listener:
         lock,
         bindings=None,
         on_binding_start=None,
-        on_binding_stop=None,
         cancel=frozenset(),
         on_cancel=None,
     ) -> None:
@@ -334,7 +330,6 @@ class _Listener:
         self.lock = lock
         self.bindings = bindings
         self.on_binding_start = on_binding_start
-        self.on_binding_stop = on_binding_stop
         self.on_cancel = on_cancel
         self.started = threading.Event()
         self.stopped = threading.Event()

@@ -212,7 +212,6 @@ def summary_fields(record: UtteranceRecord) -> dict[str, object]:
     return {
         "utt": record.utt,
         "source": record.source,
-        "mode": record.mode,
         "outcome": record.outcome,
         "activate_ms": _ms(record.activate_ms),
         "press_to_callback_ms": _ms(record.press_to_callback_ms),

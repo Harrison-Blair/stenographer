@@ -56,7 +56,7 @@ def _board_report(warnings=()) -> DoctorReport:
         (
             _check("key_injector_ok", "input access", "input", detail="uinput group ok"),
             _check("has_mic", "microphone", "input", detail="Default input"),
-            _check("hotkey_access_ok", "hotkey", "input", detail="RCtrl · hybrid"),
+            _check("hotkey_access_ok", "hotkey", "input", detail="RCtrl"),
             _check(
                 "cue_player",
                 "sounds",
@@ -1040,6 +1040,41 @@ def test_checks_build_report_groups_fake_host_checks_and_counts_warnings(
         assert refine.status == "ok"
         assert report.warn_count == 7
     assert report.fail_count == 1
+
+
+def test_checks_hotkey_row_shows_the_key_name_only(monkeypatch, tmp_path):
+    from stenographer.cli.hub import doctor_view
+    from stenographer.lib.diagnostics import additional_checks
+    from stenographer.lib.diagnostics.additional_checks import DiagnosticCheck
+    from stenographer.lib.logging import pipeline as logging_pipeline
+
+    from ..support import capabilities
+
+    monkeypatch.setattr(
+        "stenographer.cli.shared.capabilities.probe", lambda _config: capabilities()
+    )
+    monkeypatch.setattr(
+        additional_checks,
+        "collect_additional_checks",
+        lambda: (
+            DiagnosticCheck("system_capture", "ok", "ok", ""),
+            DiagnosticCheck("ffmpeg", "ok", "ok", ""),
+        ),
+    )
+    monkeypatch.setattr(
+        logging_pipeline,
+        "log_paths",
+        lambda: (tmp_path / "stenographer.log", tmp_path / "overlay.log"),
+    )
+    defaults = Config.defaults()
+    config = dataclasses.replace(
+        defaults, refine=dataclasses.replace(defaults.refine, enabled=False)
+    )
+
+    report = doctor_view.build_report(config)
+
+    (hotkey,) = [check for check in report.checks if check.check_id == "hotkey_access_ok"]
+    assert hotkey.detail == "KEY_RIGHTCTRL"
 
 
 def test_checks_refine_service_check_asks_nothing_when_refine_is_off(monkeypatch):

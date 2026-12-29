@@ -289,9 +289,7 @@ def build_report(config: Config) -> DoctorReport:
         "hotkey",
         "input",
         caps.hotkey_access_ok,
-        f"{config.hotkey.binding} · {config.hotkey.mode}"
-        if caps.hotkey_access_ok
-        else "no hotkey access",
+        config.hotkey.binding if caps.hotkey_access_ok else "no hotkey access",
         capability_fix("hotkey_access_ok"),
     )
     add(

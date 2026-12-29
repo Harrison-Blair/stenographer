@@ -90,11 +90,11 @@ def test_render_materializes_every_known_key(tmp_path):
     rendered = _load_document(tmp_path, "").render(Config.defaults())
     root = tomlkit.parse(rendered)["stenographer"]
 
-    assert list(root["hotkey"]) == ["binding", "cancel_binding", "mode", "general_binding"]
+    assert list(root["hotkey"]) == ["binding", "cancel_binding", "general_binding"]
     assert list(root["audio"]) == ["input_device"]
     assert list(root["asr"]) == ["idle_unload_seconds"]
     assert list(root["feedback"]) == ["volume", "overlay", "spectrum_floor_dbfs", "sound_pack"]
-    assert sum(len(root[name]) for name in ("hotkey", "audio", "asr", "feedback")) == 10
+    assert sum(len(root[name]) for name in ("hotkey", "audio", "asr", "feedback")) == 9
 
 
 def test_render_encodes_optional_strings_as_empty_strings(tmp_path):
@@ -113,7 +113,6 @@ def test_render_round_trips_nondefault_production_config(tmp_path):
             defaults.hotkey,
             binding="KEY_F9",
             cancel_binding=None,
-            mode="toggle",
         ),
         audio=replace(
             defaults.audio,

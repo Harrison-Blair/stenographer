@@ -71,7 +71,7 @@
     <section id="how" class="block">
       <h2>How it works</h2>
       <ol class="pipe">
-        <li><b>Your hotkeys</b><span>Right Ctrl and Right Alt each start a dictation. Both can latch or be held, and Escape cancels without pasting.</span></li>
+        <li><b>Your hotkeys</b><span>Right Ctrl and Right Alt each start a dictation. Press again to stop, and Escape cancels without pasting.</span></li>
         <li><b>Your microphone</b><span>Captured through PipeWire, with a voice detector so an accidental press does not paste noise into your work.</span></li>
         <li><b>Local transcription</b><span>Underdog Bark 3.0 Pro by Conway Research runs on your CPU through sherpa-onnx. You build the model once on your machine, and only when you ask for it.</span></li>
         <li><b>Hotkeys</b><span>Invalid binding errors identify the affected setting.</span></li>
@@ -124,7 +124,7 @@ scripts/install.sh --no-start</code></pre>
         <li>
           <b>Start it and dictate.</b>
           <pre><code>systemctl --user start stenographer.service</code></pre>
-          <p>Use Right Ctrl or Right Alt. Hold either, speak, and release—or tap to latch and tap again when you are done.</p>
+          <p>Press Right Ctrl or Right Alt, speak, and press again when you are done.</p>
         </li>
       </ol>
       <p class="fine">Your configuration defaults to <code>~/.config/stenographer/config.toml</code>. Set <code>STENOGRAPHER_CONFIG</code> to choose a file, or <code>XDG_CONFIG_HOME</code> to change the default configuration directory. When you save through the CLI, your comments and any settings it does not know about are kept. Restart the service to apply your changes.</p>

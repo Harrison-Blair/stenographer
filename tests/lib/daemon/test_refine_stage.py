@@ -9,7 +9,6 @@ an optional stage, not a mock's.
 
 from __future__ import annotations
 
-import dataclasses
 import threading
 import time
 
@@ -121,7 +120,6 @@ def test_the_dictation_binding_cleans_and_refuses_a_reply_that_lost_a_number(
     monkeypatch.setattr(ollama_refiner, "unload_model", lambda *_args: None)
     monkeypatch.setenv("STENOGRAPHER_CONFIG", str(tmp_path / "config.toml"))
     cfg = Config.defaults()
-    cfg = dataclasses.replace(cfg, hotkey=dataclasses.replace(cfg.hotkey, mode="hold"))
     platform = _TrackerPlatform()
     daemon = Daemon.build(cfg, clipboard_backend="wl-copy", platform=platform)
     daemon._worker = _Worker(_result(spoken), None)
@@ -131,6 +129,7 @@ def test_the_dictation_binding_cleans_and_refuses_a_reply_that_lost_a_number(
         (key,) = parse_binding(cfg.hotkey.binding, platform.keys())
         platform.listener._key_event(1, key, 1)
         platform.listener._key_event(1, key, 0)
+        platform.listener._key_event(1, key, 1)
         daemon._pipeline_thread.join(timeout=_DEADLINE)
     finally:
         daemon.stop()

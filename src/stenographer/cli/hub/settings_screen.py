@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 SETTINGS_GROUPS = (
     (
         "Keys",
-        ("hotkey.binding", "hotkey.general_binding", "hotkey.cancel_binding", "hotkey.mode"),
+        ("hotkey.binding", "hotkey.general_binding", "hotkey.cancel_binding"),
     ),
     (
         "Audio",

@@ -230,7 +230,7 @@ DIALOGS = {
     "library-delete": ("library", lambda p: _library_state(p, "delete"), QuitConfirm),
     "settings-choice": (
         "settings",
-        lambda p: _settings(p, "settings", "row:Hotkey mode", "enter"),
+        lambda p: _settings(p, "settings", "row:Sound pack", "enter"),
         ChoiceDialog,
     ),
     "settings-vocabulary": (

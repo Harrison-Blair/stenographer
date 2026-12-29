@@ -13,7 +13,6 @@ from stenographer.lib.daemon.policy import (
     cancel_action,
     cancel_state,
     classify_pipeline,
-    hybrid_release_action,
     ignored_edge_reason,
     max_duration_applies,
     remaining_seconds,
@@ -68,14 +67,6 @@ def test_toggle_action_maps_press_edges():
     assert toggle_action(recording=False, busy=True, stopping=False) is None
     assert toggle_action(recording=False, busy=False, stopping=True) is None
     assert toggle_action(recording=True, busy=False, stopping=True) == "stop"
-
-
-def test_hybrid_release_action_splits_a_tap_from_a_hold():
-    # Seen to FAIL against a rule using ``>``: a release exactly at the
-    # threshold latched instead of stopping. Pure: no daemon, no clock.
-    assert hybrid_release_action(held_seconds=0.2, threshold=0.5) == "latch"
-    assert hybrid_release_action(held_seconds=0.5, threshold=0.5) == "stop"
-    assert hybrid_release_action(held_seconds=1.2, threshold=0.5) == "stop"
 
 
 def test_max_duration_applies_guards_stale_generation():

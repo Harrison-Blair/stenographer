@@ -64,7 +64,7 @@ sharp or tiring. Start should be the shortest and quietest; error should remain
 distinctive without sounding substantially louder.
 
 Before accepting a pack, select it and test its start cue through real microphone capture.
-A silent press and release must still end quietly: no transcription, paste, or
-error cue. Run the full integration smoke suite, including the real player check
-for all four bundled packs and a filesystem custom pack, then perform real hold
-and toggle dictation on the target machine before starting a release.
+A silent dictation (press to start, press to stop) must still end quietly: no
+transcription, paste, or error cue. Run the full integration smoke suite, including the real player check
+for all four bundled packs and a filesystem custom pack, then perform real
+dictation on the target machine before starting a release.

@@ -17,8 +17,7 @@ def test_one_tracker_reports_the_binding_that_started_each_utterance():
     events = []
     tracker = make_tracker(
         _DEFAULT_BINDINGS,
-        on_start=lambda name: events.append(("start", name)),
-        on_stop=lambda name: events.append(("stop", name)),
+        on_start=events.append,
     )
 
     tracker._key_event(1, 100, 1)
@@ -26,19 +25,13 @@ def test_one_tracker_reports_the_binding_that_started_each_utterance():
     tracker._key_event(1, 97, 1)
     tracker._key_event(1, 97, 0)
 
-    assert events == [
-        ("start", "general_binding"),
-        ("stop", "general_binding"),
-        ("start", "binding"),
-        ("stop", "binding"),
-    ]
+    assert events == ["general_binding", "binding"]
 
 
 def test_release_wait_covers_a_partly_held_binding():
     tracker = ChordTracker(
         bindings={"binding": frozenset({97}), "general_binding": frozenset({100, 30})},
         on_binding_start=lambda _name: None,
-        on_binding_stop=lambda _name: None,
         lock=threading.RLock(),
     )
     tracker._held_by_device[1] = {30}

@@ -43,10 +43,10 @@ def test_summary_omits_every_phase_the_utterance_never_reached():
     # Seen to FAIL against a ``summary_fields`` that substituted 0 for None:
     # a reported decode_ms=0 on a silent utterance is a lie about what
     # happened, not a missing measurement.
-    record = UtteranceRecord(utt=7, mode="hold", outcome="SILENT")
+    record = UtteranceRecord(utt=7, outcome="SILENT")
     line = _line(record)
 
-    assert line == "pipeline: utterance utt=7 mode=hold outcome=SILENT"
+    assert line == "pipeline: utterance utt=7 outcome=SILENT"
     for absent in ("decode_ms=", "load_ms=", "chars_out=", "copy_ms=", "cold=", "source="):
         assert absent not in line
 
@@ -54,7 +54,6 @@ def test_summary_omits_every_phase_the_utterance_never_reached():
 def test_summary_keeps_the_field_order_and_renders_flags_as_digits():
     record = UtteranceRecord(
         utt=1,
-        mode="toggle",
         outcome="DELIVERED",
         activate_ms=1.2345,
         capture_s=2.0,
@@ -78,7 +77,7 @@ def test_summary_keeps_the_field_order_and_renders_flags_as_digits():
     )
 
     assert _line(record) == (
-        "pipeline: utterance utt=1 mode=toggle outcome=DELIVERED activate_ms=1.2 capture_s=2 "
+        "pipeline: utterance utt=1 outcome=DELIVERED activate_ms=1.2 capture_s=2 "
         "in_frames=32000 out_frames=32000 capped=0 peak_rms=0.000512 "
         "cold=1 load_ms=900 lock_wait_ms=0 decode_ms=1500 vad_frames=16000 "
         "segments=1 words=4 chars_raw=20 chars_out=21 copy_ms=8 release_wait_ms=30 "
@@ -312,12 +311,12 @@ def test_every_phase_is_a_no_op_without_a_record():
 
 
 def test_one_utterance_logs_exactly_one_summary_line(caplog):
-    record = UtteranceRecord(utt=9, mode="hold", outcome="DELIVERED", total_ms=1234.5)
+    record = UtteranceRecord(utt=9, outcome="DELIVERED", total_ms=1234.5)
     with caplog.at_level(logging.INFO, logger="stenographer.lib.transcribe.pipeline"):
         log_summary(record)
 
     assert [r.getMessage() for r in caplog.records] == [
-        "pipeline: utterance utt=9 mode=hold outcome=DELIVERED total_ms=1234.5"
+        "pipeline: utterance utt=9 outcome=DELIVERED total_ms=1234.5"
     ]
 
 
