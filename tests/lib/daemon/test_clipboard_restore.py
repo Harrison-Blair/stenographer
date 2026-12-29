@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The pipeline's half of the clipboard history copy and the clipboard restore.
+"""The pipeline's half of the clipboard restore.
 
-The deliverer owns the snapshot and the writes; the pipeline decides when an
-original transcript is worth keeping in the history, and asks for the restore
+The deliverer owns the snapshot and the write; the pipeline asks for the restore
 from one point after every delivery attempt, whatever ended it.
 """
 
@@ -24,8 +23,6 @@ from .support import _SPEECH, _daemon, _daemon_with_status, _KeyInjector, _Refin
 #: Eleven words: over the ten-word refine threshold.
 LONG = "um i think we should ship it on thursday no wait friday"
 CLEANED = "I think we should ship it on Friday. "
-#: What the local formatter alone produces from ``LONG``.
-FORMATTED = "Um I think we should ship it on thursday no wait friday "
 
 
 class _Deliverer:

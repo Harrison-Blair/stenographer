@@ -520,12 +520,12 @@ def test_a_new_delivery_drops_a_snapshot_the_last_one_never_restored():
     assert restore.snapshots == []
 
 
-def _restoring_over(current, restore: RecordingRestore, *, copy=None):
+def _restoring_over(current, restore: RecordingRestore):
     """A deliverer whose clipboard holds *current* once the settle delay ends."""
     reads = iter([lambda: SEED, current])
     return Deliverer(
         keyboard=RecordingKeyboard(),
-        copy=copy if copy is not None else RecordingClipboard(),
+        copy=RecordingClipboard(),
         read=lambda: next(reads)(),
         restore=restore,
         restore_delay=0.5,

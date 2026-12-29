@@ -55,13 +55,13 @@ def test_technical_failures_preserve_transcript_privately(transport, caplog, fai
     assert SPOKEN not in caplog.text
 
 
-@pytest.mark.parametrize("output", ["", " \n ", "\"'wrapped'\""])
-def test_empty_and_double_wrapped_outputs_are_rejected(output):
-    with pytest.raises(RefineRejectedError):
-        refined_text(
-            _answer(output),
-            SPOKEN,
-        )
+@pytest.mark.parametrize(
+    ("output", "reason"),
+    [("", "empty"), (" \n ", "empty"), (f"\"'{EDITED}'\"", "wrapped")],
+)
+def test_empty_and_double_wrapped_outputs_are_rejected(output, reason):
+    with pytest.raises(RefineRejectedError, match=reason):
+        refined_text(_answer(output), SPOKEN)
 
 
 def test_truncated_reply_is_never_deliverable():

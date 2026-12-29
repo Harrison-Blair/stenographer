@@ -76,8 +76,8 @@ pointer position is not available, it opens at the bottom center of the screen.
 Hybrid mode is the default for both dictation bindings, Right Ctrl and Right
 Alt. They start the same dictation. Tap either to latch a recording, or hold
 it while speaking and release to stop. In hold mode only the held press
-records; in toggle mode press once to start and again to stop. The two dictation chords and
-the cancel chord cannot be equal or subsets of one another.
+records; in toggle mode press once to start and again to stop. The two dictation
+chords and the cancel chord cannot be equal or subsets of one another.
 
 When hub Settings saves the file, it keeps comments and settings that
 Stenographer does not know about. Restart the service after saving:

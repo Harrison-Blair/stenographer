@@ -76,8 +76,8 @@
         <li><b>Local transcription</b><span>Underdog Bark 3.0 Pro by Conway Research runs on your CPU through sherpa-onnx. You build the model once on your machine, and only when you ask for it.</span></li>
         <li><b>Formatting</b><span>The pronoun i is capitalized, even when surrounded by punctuation.</span></li>
         <li><b>Hotkeys</b><span>Invalid binding errors identify the affected setting.</span></li>
-        <li><b>Local refinement</b><span>One local Ollama model cleans each transcript. Loopback refine requests bypass environment proxies. A reply that changes a number, or is much shorter or longer than your words, is refused. The checks cannot prove that the meaning stayed. Detected failures fall back to the formatted transcript.</span></li>
-        <li><b>Your clipboard</b><span>Your transcript is copied first. The paste fires only after the copy is confirmed and you have let go of the key.</span></li>
+        <li><b>Local refinement</b><span>One local Ollama model cleans each transcript of ten or more words. Loopback refine requests bypass environment proxies. A reply is refused if its digits differ from your words without a spoken correction, or if it is much shorter or longer. The checks do not cover spelled-out numbers or meaning. Detected failures fall back to the formatted transcript.</span></li>
+        <li><b>Your clipboard</b><span>Your transcript is copied first. The paste fires only after the copy is confirmed. It waits up to 1.5 seconds for you to let go of the keys.</span></li>
         <li><b>Your cursor</b><span>A Shift+Insert chord through <code>uinput</code> types the text where you are working. By default, when clipboard capture and restoration are available, your previous item returns about half a second later unless you copied something newer. The <code>restore_clipboard</code> setting controls this.</span></li>
       </ol>
 

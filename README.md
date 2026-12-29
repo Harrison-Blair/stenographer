@@ -243,12 +243,13 @@ The [terminal hub](docs/hub.md) has three screens: Record, Library, and
 Settings. Recording starts only when you press `space`; changing screens
 does not stop a recording. File jobs run in the background, one at a time.
 
-A [refine](docs/refine.md) pass, on by default, cleans each transcript through
-one local Ollama model. It removes hesitation fillers and applies your spoken
-self-corrections. A reply that changes a number, or is much shorter or longer
-than your words, is refused. Detected refinement failures deliver the original
-formatted transcript. The model runs
-(`gemma4:e2b` by default) on `127.0.0.1`, so the text still never leaves your
+A [refine](docs/refine.md) pass, on by default, cleans each transcript of ten
+or more words through one local Ollama model. It removes hesitation fillers and
+applies your spoken self-corrections. A reply is refused if its digits differ
+from your words without a spoken correction, or if it is much shorter or longer.
+The checks do not cover spelled-out numbers or meaning. Detected refinement
+failures deliver the original formatted transcript. The model
+(`gemma4:e2b` by default) runs on `127.0.0.1`, so the text still never leaves your
 machine. Turn it off or point it elsewhere in `[stenographer.refine]`; a
 non-loopback host sends transcripts there over the network. The hub also sends
 saved transcripts, or samples of long ones, to the refine host for session
