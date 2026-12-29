@@ -565,10 +565,16 @@ def test_model_loading_activity_is_suppressed_once_shutdown_began():
         daemon.stop()
 
 
-def test_refine_loading_activity_is_raised_and_lowered_around_a_load():
+def test_refine_loading_activity_counts_open_loads():
+    # Two concurrent openers (the refine warm thread and the pipeline thread)
+    # must not raise the pill twice or drop it before the last one is done.
     daemon, status = _daemon_with_status()
     try:
         daemon._on_refine_loading()
+        daemon._on_refine_loading()
+        assert status.loading == [(LoadingModel.REFINE, True)]
+
+        daemon._on_refine_loading_finished()
         assert status.loading == [(LoadingModel.REFINE, True)]
 
         daemon._on_refine_loading_finished()
@@ -588,6 +594,38 @@ def test_refine_loading_start_is_suppressed_once_shutdown_began_but_the_finish_s
         assert status.loading == [(LoadingModel.REFINE, False)]
     finally:
         daemon.stop()
+
+
+def test_refine_loading_publish_happens_while_the_open_load_counter_is_locked():
+    # A publish issued after `_refine_load_lock` is released can interleave
+    # with a concurrent opener/closer and get reordered on the wire (an
+    # opener's True landing after a closer's False for the same edge count).
+    # Publishing while still holding the lock is what makes the edge and its
+    # announcement atomic with respect to the counter.
+    daemon, _ = _daemon_with_status()
+    seen_locked: list[bool] = []
+
+    class _LockCheckingStatus:
+        def publish(self, state):
+            return 0
+
+        def loading_activity(self, model, active):
+            seen_locked.append(daemon._refine_load_lock.locked())
+
+        def audio_block(self, samples, sample_rate, stream_epoch):
+            pass
+
+        def close(self):
+            pass
+
+    daemon._status = _LockCheckingStatus()
+    try:
+        daemon._on_refine_loading()
+        daemon._on_refine_loading_finished()
+    finally:
+        daemon.stop()
+
+    assert seen_locked == [True, True]
 
 
 def test_the_built_daemon_hands_its_refine_observers_to_the_refiner(monkeypatch):

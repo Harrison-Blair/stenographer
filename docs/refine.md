@@ -228,11 +228,11 @@ too.
 
 A model can still be evicted: the idle window passes, Ollama makes room for
 something else, or the server restarts. Before each utterance is refined, the
-stage waits for a load that still runs, then asks Ollama whether the model is
-resident. If it is, the reply budget above starts at once. If it is not — the
-dictation was shorter than two seconds, or the first load failed — the stage
-loads it and waits up to two minutes for that to finish, and only then does the
-reply budget start. The *Refining* pill
+stage asks Ollama whether the model is resident. If it is, the reply budget
+above starts at once. If it is not — the dictation was shorter than two seconds,
+or the background load failed or still runs — the stage requests the load and
+waits up to two minutes for it to finish, and only then does the reply budget
+start. Ollama joins this request to a load that already runs. The *Refining* pill
 stays up for the whole wait, and Escape still cancels it. Without this, a cold
 load would have spent the whole reply budget and your text would have been
 pasted unrefined every time the model had gone cold. The daemon logs one line

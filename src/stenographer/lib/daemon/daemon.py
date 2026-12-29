@@ -119,6 +119,8 @@ class Daemon:
         self._deliverer: Deliverer | None = None
         self._platform: Platform | None = None
         self._telemetry = UtteranceTelemetry()
+        self._refine_load_lock = threading.Lock()
+        self._refine_loads = 0
         self._refiner = build_refiner(
             cfg.refine,
             idle_unload_seconds=cfg.asr.idle_unload_seconds,
@@ -325,17 +327,27 @@ class Daemon:
             self._publish_loading_activity(LoadingModel.ASR, False)
 
     def _on_refine_loading(self) -> None:
-        """Raise refine activity. The refiner never has two loads open at once."""
-        if not self._stop_event.is_set():
-            self._publish_loading_activity(LoadingModel.REFINE, True)
+        """Publish refine activity only on the open→active edge.
+
+        The refine warm thread and the pipeline thread can both hold an open
+        load at once, so only the first opener raises the pill and only the
+        last to finish lowers it.
+        """
+        with self._refine_load_lock:
+            self._refine_loads += 1
+            if self._refine_loads == 1 and not self._stop_event.is_set():
+                self._publish_loading_activity(LoadingModel.REFINE, True)
 
     def _on_refine_loading_finished(self) -> None:
-        """Lower refine activity.
+        """Lower refine activity once every open load has finished.
 
         Never suppressed by shutdown: a load that never reports finished would
         leave the pill on with nothing left to turn it off.
         """
-        self._publish_loading_activity(LoadingModel.REFINE, False)
+        with self._refine_load_lock:
+            self._refine_loads = max(0, self._refine_loads - 1)
+            if self._refine_loads == 0:
+                self._publish_loading_activity(LoadingModel.REFINE, False)
 
     def _warm_model(self, utterance: int) -> None:
         try:
