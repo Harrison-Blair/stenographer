@@ -34,7 +34,7 @@ On the test machine the whole command took about 2 minutes. The installed
 model uses about 653 MiB. A model that is already installed is not built
 again. `stenographer doctor` warns when `python3 -m venv` would fail.
 
-The ASR setting is `idle_unload_seconds` in `[stenographer.asr]`; the speech
+The speech model unloads after 300 seconds without use. The speech
 worker uses the physical CPU cores, at most 8. A Record session uses 2 threads
 for speech recognition and 2 for speaker labels. Speech-model settings from
 earlier releases may stay in your config file. Stenographer ignores them and saves keep them unchanged; you
@@ -55,13 +55,11 @@ Set `STENOGRAPHER_CONFIG` to use a different file. Otherwise, when
 `XDG_CONFIG_HOME` is set, the file is
 `$XDG_CONFIG_HOME/stenographer/config.toml`.
 
-For example, set the dictation key, keep Escape as the cancel key, and hide
-the lifecycle pill:
+For example, set the dictation key and hide the lifecycle pill:
 
 ```toml
 [stenographer.hotkey]
 binding = "KEY_RIGHTALT"          # dictation key
-cancel_binding = "KEY_ESC"  # "" disables cancellation
 
 [stenographer.feedback]
 overlay = false
@@ -74,8 +72,8 @@ pointer position is not available, it opens at the bottom center of the screen.
 
 The default dictation key is Right Alt. Press it to start a recording and press
 it again to stop. Releasing the key does nothing. A recording that you do not
-stop ends after 10 minutes, and its text is pasted. The dictation chord and the
-cancel chord cannot be equal or subsets of one another.
+stop ends after 10 minutes, and its text is pasted. The dictation chord cannot
+contain Escape, which is the cancel key.
 
 When hub Settings saves the file, it keeps comments and settings that
 Stenographer does not know about. Restart the service after saving:
@@ -96,12 +94,9 @@ the run finishes at the next decode boundary, but the result is still discarded.
 
 Invalid binding errors identify the affected `hotkey` setting.
 
-Set `cancel_binding = ""` to disable this behavior, or choose another evdev
-`KEY_*` name for the binding.
-
 ## Keep your clipboard
 
-By default, when clipboard capture and restoration are available, the daemon
+When clipboard capture and restoration are available, the daemon
 puts your previous clipboard item back after each paste. It saves
 the clipboard before it copies the transcript, pastes, plays the delivered
 sound, waits half a second, and then writes the saved item back. If you
@@ -109,11 +104,6 @@ copied something else during the wait, your newer item stays and the saved item
 is dropped. If delivery stops before the paste, the saved item comes back
 without the wait. The primary selection keeps the transcript. The saved item is held in memory only
 until it is restored, and it is never logged.
-
-```toml
-[stenographer.delivery]
-restore_clipboard = true
-```
 
 Limits:
 
@@ -195,14 +185,9 @@ rejected, so use `stats delete` for filtered deletion. Export-only options
 `--format` and `--output` are rejected for other actions; file exports confirm
 their destination. Add `--yes` to
 confirm. No audio, transcript, or prompt text is retained in these
-records. Disable collection with:
+records.
 
-```toml
-[stenographer.analytics]
-enabled = false
-```
-
-While collection is on, it also samples local resource use during utterances.
+The records also hold samples of local resource use during utterances.
 Collection is asynchronous, so an application crash
 can lose measurements that have not been committed yet.
 

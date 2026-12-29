@@ -139,8 +139,8 @@ button keeps the width of its widest label, so a label change moves nothing.
 The session ID shows only in the full form, and the narrow tier uses short
 button labels such as `[enter] ■ Stop` and `[space] ● Record`. In the status
 line, `[d] device…` is the second button while no recording runs. Capture is local: Record never sends audio over
-the network. When Refine is on, a saved recording sends samples of its
-transcript to the Refine host for a [title](#titles). Each state shows a glyph and a word, so it does not
+the network. When Clean up text is on, a saved recording sends samples of its
+transcript to the cleanup server for a [title](#titles). Each state shows a glyph and a word, so it does not
 depend on colour.
 
 | State | REC panel | Keys |
@@ -397,8 +397,8 @@ created only for sources that were active during the session:
   not read it.
 
 These files are user data that you request when you record. The hub recording writes audio and transcripts to the session folder. A requested
-export writes a transcript to the selected folder. When Refine is on, the hub
-sends samples of a saved transcript to the Refine host for a
+export writes a transcript to the selected folder. When Clean up text is on, the hub
+sends samples of a saved transcript to the cleanup server for a
 [title](#titles). Logs and analytics do not contain transcript text, titles, or
 audio. See the [privacy
 notes](usage.md#understand-privacy-and-network-access) for other Stenographer
@@ -480,7 +480,7 @@ The action keys act on the selected entry in the table and in the open session:
 | `/` | Search titles and transcripts. |
 | `p` | Play or stop the session audio with `pw-play`. A file session plays its source file. On another session, `p` stops the audio that plays and starts that session. A notice shows when the player exits with an error. |
 | `e` | Edit the title of the session. An empty title removes the title. |
-| `g` | Generate a title with the Refine model. See [Titles](#titles). |
+| `g` | Generate a title with the cleanup model. See [Titles](#titles). |
 | `r` | Rename a speaker of the session. Speakers that share a name are one row, and all of them get the new name. The dialog opens on the first speaker without a name, as on [Record](#record). |
 | `d` | Re-diarize the session. This also needs the speech model. A file session cannot: use Re-transcribe. A recording with no timed lines cannot either. |
 | `t` | Re-transcribe the session. A source with speaker separation also gets its speakers again, so labels can change. |
@@ -492,7 +492,7 @@ The action keys act on the selected entry in the table and in the open session:
 
 The title row of the open session has `[e] Edit title…` and
 `[g] Generate title`; the narrow tier shows only `[e] Title…`, and `g` still
-acts. `g` asks the configured Refine model (`refine.host` and `refine.model`)
+acts. `g` asks the configured cleanup model (`refine.host` and `refine.model`)
 for a one-line title. Before it replaces a title that you typed, it asks for
 confirmation: press `y` to generate or `n` to keep the title. While the model
 works, the title shows a dimmed `generating…` in the table and in the open
@@ -500,8 +500,8 @@ session, and `e` and `g` on that session show `session busy`; the other keys act
 as before. A session without transcript lines gets no request. A failure shows a
 notice, and the title stays as it was.
 
-When Refine is on (`refine.enabled`) and its model is installed on the Refine
-host, each recording that the hub saves and each file job that finishes in the
+When Clean up text is on (`refine.enabled`) and its model is installed on the
+cleanup server, each recording that the hub saves and each file job that finishes in the
 hub gets a title automatically, one request at a time in the background. An
 automatic title never replaces a title, and a failure leaves the session
 without a title and writes one warning to the log. Older sessions and sessions
@@ -509,7 +509,7 @@ from `stenographer transcribe` get a title only from `g`.
 
 The request sends the whole transcript, or for a transcript of more than 1800
 words three samples of about 600 words from its start, middle, and end, with the
-speaker names. It goes only to the Refine host, which is loopback by default; a
+speaker names. It goes only to the cleanup server, which is loopback by default; a
 host that is not loopback receives these samples over the network. The reply
 must be one line of at most 80 characters, or it is discarded.
 
@@ -631,20 +631,16 @@ not read, move, or delete them.
 
 Settings has two tabs: Settings and Checks. Press `left` and `right`, or click
 a tab, to change the tab. A `▶` marks the active tab. The Settings tab is one
-page that edits `config.toml` in six groups:
+page that edits `config.toml` in three groups:
 
 | Group | Settings |
 | --- | --- |
-| Keys | Dictation key, Cancel key |
-| Audio | Microphone, Volume, Sound pack, Overlay |
-| Text | Vocabulary, Restore clipboard |
-| Refine | Refine, Host, Model |
-| Recording | Echo filter, Meter floor dBFS |
-| System | Usage history, Idle unload |
+| Dictation | Hotkey, Microphone, Clean up text, Vocabulary, Cleanup model, Cleanup server |
+| Feedback | Sound volume, Sound pack, Status pill |
+| Recording | Echo filter |
 
-A terminal of 120 columns or more shows the groups in two columns. A narrower
-terminal shows one column that scrolls; below 80 columns it has no empty line
-between groups.
+The page is one column. It scrolls in a low terminal, and the selected row
+stays in view; below 80 columns it has no empty line between groups.
 
 Each row shows a `●` slot, the setting name, and its control. See the
 [settings reference](#settings-reference) for what each setting does. A `▶`
@@ -653,7 +649,6 @@ marks the selected row. The controls are:
 | Control | Example | Edit |
 | --- | --- | --- |
 | Toggle | `(●) on`, `( ) off` | `space` or `enter` flips it. |
-| Number | `900 s` | `enter` opens an input in the row; it refuses letters. |
 | Text | `http://127.0.0.1:11434` | `enter` opens an input in the row. |
 | Choice | `minimal-ui ▾` | `enter` opens the list of allowed values. |
 | Device | `Default input ▾` | `enter` lists the devices of the sound server. |
@@ -673,13 +668,12 @@ The line under the tabs is the message line: `config.toml · ● N unsaved
 changes · <message>`. The message is one of these:
 
 - `× <setting> <reason>` while the config refuses a value, for example
-  `× Model must be non-empty`. The input stays open.
+  `× Cleanup model must be non-empty`. The input stays open.
 - `default <value>` when the value of the selected row differs from its default.
 - The newest `config.toml.bak-<time>` backup and its time.
 
 Below 80 columns the line has no `config.toml · ` prefix. Click a row to
-select it, and click it again to edit it. Idle unload is the one shared ASR
-setting for dictation, Record, and file jobs. Model downloads are explicit. Run
+select it, and click it again to edit it. Model downloads are explicit. Run
 `stenographer model download --asr` to build the speech model; see
 [build the speech model](usage.md#build-the-speech-model).
 
@@ -700,7 +694,6 @@ unsaved change of Settings; `escape` cancels.
 | `space` | Flip the selected toggle. |
 | `u` | Undo the last edit. |
 | `shift+d` | Reset the selected setting to its default. |
-| `/` | Search setting names; `escape` clears the search. |
 | `ctrl+s` | Save changes and keep a timestamped backup. |
 
 Settings apply to new sessions and jobs. Work that is already running keeps
@@ -710,20 +703,15 @@ its current settings.
 
 | Setting | Key | What it does |
 | --- | --- | --- |
-| Dictation key | `hotkey.binding` | The binding that starts and stops a dictation. |
-| Cancel key | `hotkey.cancel_binding` | The global cancel key of dictation. Blank disables it. |
-| Volume | `feedback.volume` | The playback volume of dictation feedback sounds. `0` is silent. |
-| Overlay | `feedback.overlay` | Shows the best-effort status overlay of dictation. |
-| Sound pack | `feedback.sound_pack` | The name of the feedback sound pack. |
-| Restore clipboard | `delivery.restore_clipboard` | Restores the previous clipboard item after dictation delivers its text. |
-| Usage history | `analytics.enabled` | Stores local numeric usage history of dictation and `stenographer transcribe`, with local resource use during utterances. No audio or transcript text is stored. |
+| Hotkey | `hotkey.binding` | The key that starts and stops a dictation. The list has Right Alt, Right Ctrl, Right Shift and F13; type any other `KEY_*` chord in `config.toml`. A chord cannot contain Escape, which is the cancel key. |
 | Microphone | `audio.input_device` | The PipeWire source name for dictation and Record; the picker lists each microphone by its description. Blank, `pipewire`, `default`, `pulse`, or a number uses the default microphone. Record's `d` key can choose another device for its next recording. |
-| Meter floor dBFS | `feedback.spectrum_floor_dbfs` | The floor of the Record meters and the dictation overlay in dBFS: one fixed value, or one value per band. |
-| Idle unload | `asr.idle_unload_seconds` | The seconds before the idle speech worker unloads, and how long Ollama keeps the refine model loaded when idle. Zero never unloads either one. |
+| Clean up text | `refine.enabled` | Runs text cleanup after each dictated utterance. File jobs and `stenographer transcribe --refine` choose it per run. When it is on, the hub also asks the refine model for the [title](#titles) of each saved recording and finished file job. |
 | Vocabulary | `refine.vocabulary` | Terms that refine spells exactly as written. |
-| Refine | `refine.enabled` | Runs text cleanup after each dictated utterance. File jobs and `stenographer transcribe --refine` choose it per run. When it is on, the hub also asks the refine model for the [title](#titles) of each saved recording and finished file job. |
-| Host | `refine.host` | The Ollama server of refine and of titles. A host that is not loopback receives transcript text. |
-| Model | `refine.model` | The model name on the refine service. |
+| Cleanup model | `refine.model` | The name of the refine model on the cleanup server. |
+| Cleanup server | `refine.host` | The Ollama server of refine and of titles. A server that is not loopback receives transcript text. |
+| Sound volume | `feedback.volume` | The volume of the dictation feedback sounds, from Off to 100 %. |
+| Sound pack | `feedback.sound_pack` | The name of the feedback sound pack. |
+| Status pill | `feedback.overlay` | Shows the best-effort status pill of dictation. |
 | Echo filter | `live.echo_filter` | Removes system audio that the speakers play from the microphone transcript. It applies to new Record recordings and to Re-diarize and Re-transcribe. See [Echo filter](#echo-filter). |
 
 ### Checks
