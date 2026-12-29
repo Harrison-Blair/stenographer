@@ -63,7 +63,8 @@ def restart_service() -> tuple[bool, str]:
             ["systemctl", "--user", "restart", "stenographer.service"],
             capture_output=True,
             text=True,
-            timeout=15,
+            # Longer than the 90 s after which systemd ends a stop, so systemd decides.
+            timeout=100,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:

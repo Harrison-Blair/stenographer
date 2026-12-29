@@ -221,8 +221,8 @@ async def test_defaults_that_reset_only_the_echo_filter_do_not_restart(tmp_path)
         assert host.started_with == []
 
 
-@pytest.mark.parametrize("state", ["inactive", "failed", None])
-async def test_a_save_does_not_start_a_service_that_is_not_active(tmp_path, state):
+@pytest.mark.parametrize("state", ["inactive", None])
+async def test_a_save_does_not_start_a_service_that_was_stopped_or_is_unknown(tmp_path, state):
     app, host = _hub(tmp_path)
     host.state = state
     async with app.run_test(size=(150, 45)) as pilot:
@@ -323,6 +323,29 @@ async def test_a_service_that_stops_after_the_restart_is_reported_and_checks_run
         assert _notices(app) == [NOT_STARTED]
         # The report from before the restart still shows a running service.
         await _until(pilot, lambda: len(probes) == 2)
+
+
+async def test_a_corrected_microphone_restarts_the_service_that_did_not_start(tmp_path):
+    app, host = _hub(tmp_path)
+    host.stays_up = [False]
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _change(pilot, "audio.input_device", "missing microphone")
+        await pilot.press("ctrl+s")
+        await _until(pilot, lambda: NOT_STARTED in _notices(app))
+        await _change(pilot, "audio.input_device", "desk microphone")
+        await pilot.press("ctrl+s")
+        await _until(pilot, lambda: RESTARTED in _notices(app))
+        assert len(host.started_with) == 2
+
+
+async def test_a_save_restarts_a_service_that_had_failed_when_the_hub_opened(tmp_path):
+    app, host = _hub(tmp_path)
+    host.state = "failed"
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _change(pilot)
+        await pilot.press("ctrl+s")
+        await _until(pilot, lambda: RESTARTED in _notices(app))
+        assert host.started_with == ["KEY_F13"]
 
 
 # A recording in the hub

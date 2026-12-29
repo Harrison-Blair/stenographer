@@ -21,10 +21,10 @@ def _fields(app) -> list[Field]:
 
 
 class InactiveDictation:
-    """The dictation part of the hub services: the service does not run, so no save restarts it."""
+    """The dictation part of the hub services: the service is stopped, so no save restarts it."""
 
-    def dictation_active(self) -> bool:
-        return False
+    def dictation_state(self) -> str:
+        return "inactive"
 
 
 class IdleServices(InactiveDictation):
