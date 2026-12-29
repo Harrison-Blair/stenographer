@@ -28,7 +28,6 @@ from stenographer.cli.hub.doctor_view import (
     safe_warning_lines,
 )
 from stenographer.cli.hub.models_dialog import ModelsDialog
-from stenographer.cli.hub.quick_setup_dialog import QuickSetupDialog
 from stenographer.cli.hub.widgets.button import HubButton
 from stenographer.cli.hub.widgets.selectable_list import SelectableList
 from stenographer.lib.config.defaults import default_toml
@@ -198,15 +197,14 @@ async def test_checks_detail_shows_title_state_result_fix_path_and_buttons(tmp_p
         ]
         assert all(_button(app, f"#checks-{name}").display for name in ("fix", "test"))
         dialogs = [
-            str(_button(app, selector).label)
-            for selector in ("#checks-quick", "#checks-models", "#checks-defaults")
+            str(_button(app, selector).label) for selector in ("#checks-models", "#checks-defaults")
         ]
-        assert dialogs == ["[Q] Quick setup…", "[m] Models…", "[D] Defaults…"]
+        assert dialogs == ["[m] Models…", "[D] Defaults…"]
         run_again = _button(app, "#checks-run-again")
         assert run_again.region.y < app.screen.query_one("#checks-body").region.y
         assert run_again.region.y == app.screen.query_one("#checks-summary").region.y
         frame = app.screen.query_one("#checks-detail").content_region
-        for name in ("fix", "test", "log", "copy", "quick", "models", "defaults"):
+        for name in ("fix", "test", "log", "copy", "models", "defaults"):
             region = _button(app, f"#checks-{name}").region
             assert frame.contains_region(region), f"{name} is cut at 150 x 45"
         assert _plain(app, "#checks-warnings-title") == "recent warnings"
@@ -373,7 +371,6 @@ def test_checks_run_again_button_starts_a_new_run(tmp_path):
 @pytest.mark.parametrize(
     ("check_id", "expected"),
     [
-        ("key_injector_ok", QuickSetupDialog),
         ("has_mic", ("settings", "audio.input_device")),
         ("hotkey_access_ok", ("settings", "hotkey.binding")),
         ("cue_player", ("settings", "feedback.sound_pack")),
@@ -402,6 +399,25 @@ def test_checks_fix_opens_the_setting_row_or_the_dialog(tmp_path, check_id, expe
                 assert app.config_editor.selected_key == key
             else:
                 assert isinstance(app.screen, expected)
+
+    asyncio.run(exercise())
+
+
+def test_checks_input_access_has_no_fix_button_and_shows_its_fix_text(tmp_path):
+    report = DoctorReport(
+        (_check("key_injector_ok", "input access", "input", "fail", "x", "Grant access."),), ()
+    )
+
+    async def exercise():
+        app = _app(tmp_path, report)
+        async with app.run_test(size=(150, 45)) as pilot:
+            await _open_checks(pilot)
+            assert not _button(app, "#checks-fix").display
+            assert "how to fix: Grant access." in _plain(app, "#checks-detail-body")
+            await pilot.press("f")
+            await pilot.pause()
+            assert "Grant access." in [note.message for note in app._notifications]
+            assert app.settings_screen.tab == "checks"
 
     asyncio.run(exercise())
 
@@ -705,55 +721,6 @@ def test_checks_warning_levels_have_a_word_and_a_colour(tmp_path):
 
 
 # V2: dialogs
-
-
-def test_checks_quick_setup_tests_edits_and_closes(tmp_path):
-    path = tmp_path / "config.toml"
-    path.write_text(default_toml(), encoding="utf-8")
-    areas = []
-
-    def setup_test(step, _config):
-        areas.append(step)
-        return f"tested {step}"
-
-    async def exercise():
-        app = _app(tmp_path, config_editor=ConfigEditor(path), setup_test=setup_test)
-        async with app.run_test(size=(150, 45)) as pilot:
-            await _open_checks(pilot)
-            await pilot.press("shift+q")
-            await pilot.pause()
-            dialog = app.screen
-            assert isinstance(dialog, QuickSetupDialog)
-            steps = dialog.query_one("#quick-setup-steps", Static).render().plain.splitlines()
-            assert [row[4:].split("  ")[0] for row in steps] == [
-                "input access",
-                "microphone",
-                "hotkey",
-            ]
-            assert steps[0].startswith("▶ ✓ input access")
-            await pilot.press("t")
-            await _settle(pilot, lambda: areas)
-            await pilot.pause()
-            assert "test: tested input_access" in _plain(app, "#quick-setup-detail")
-            await pilot.press("down", "down", "t")
-            await _settle(pilot, lambda: len(areas) == 2)
-            assert areas == ["input_access", "hotkey"]
-
-            await pilot.press("escape")
-            await pilot.pause()
-            assert not isinstance(app.screen, QuickSetupDialog)
-            assert app.settings_screen.tab == "checks"
-
-            await pilot.click("#checks-quick")
-            await pilot.pause()
-            assert isinstance(app.screen, QuickSetupDialog)
-            await pilot.press("down", "e")
-            await pilot.pause()
-            assert not isinstance(app.screen, QuickSetupDialog)
-            assert app.settings_screen.tab == "settings"
-            assert app.config_editor.selected_key == "audio.input_device"
-
-    asyncio.run(exercise())
 
 
 def test_checks_models_dialog_shows_each_model_and_downloads_directly(tmp_path):

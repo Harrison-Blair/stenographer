@@ -40,8 +40,7 @@ def test_ask_yes_no_explicit_answer_overrides_the_default():
     assert ask_yes_no(console, "Restart the active service?", default=True) is False
 
 
-@pytest.mark.parametrize(("blank_line", "expected_stdout"), [(True, "\n"), (False, "")])
-def test_interrupted_load_keeps_each_commands_spacing(monkeypatch, blank_line, expected_stdout):
+def test_interrupted_load_reports_the_interruption(monkeypatch):
     from stenographer.cli.shared import terminal as console_module
 
     def interrupt(path):
@@ -50,15 +49,11 @@ def test_interrupted_load_keeps_each_commands_spacing(monkeypatch, blank_line, e
     monkeypatch.setattr(console_module.ConfigDocument, "load", interrupt)
     console = Console(io.StringIO(), io.StringIO(), io.StringIO())
 
-    code = load_document(
-        console,
-        interrupt_message="setup interrupted",
-        blank_line_before_interrupt=blank_line,
-    )
+    code = load_document(console, interrupt_message="sounds interrupted")
 
     assert code == 130
-    assert console.stdout.getvalue() == expected_stdout
-    assert console.stderr.getvalue() == "stenographer: setup interrupted\n"
+    assert console.stdout.getvalue() == ""
+    assert console.stderr.getvalue() == "stenographer: sounds interrupted\n"
 
 
 def test_rejected_configuration_reports_the_key_error_and_exits_seventy_eight(
@@ -70,11 +65,7 @@ def test_rejected_configuration_reports_the_key_error_and_exits_seventy_eight(
     monkeypatch.setenv("STENOGRAPHER_CONFIG", str(path))
     console = Console(io.StringIO(), io.StringIO(), io.StringIO())
 
-    code = load_document(
-        console,
-        interrupt_message="setup interrupted",
-        blank_line_before_interrupt=True,
-    )
+    code = load_document(console, interrupt_message="sounds interrupted")
 
     assert code == 78
     assert "idle_unload_seconds" in console.stderr.getvalue()
@@ -91,11 +82,7 @@ def test_unreadable_configuration_reports_a_persistence_failure_and_exits_one(mo
     monkeypatch.setattr(terminal_module.ConfigDocument, "load", refuse)
     console = Console(io.StringIO(), io.StringIO(), io.StringIO())
 
-    code = load_document(
-        console,
-        interrupt_message="sounds interrupted",
-        blank_line_before_interrupt=False,
-    )
+    code = load_document(console, interrupt_message="sounds interrupted")
 
     assert code == 1
     assert "too many levels of symbolic links" in console.stderr.getvalue()

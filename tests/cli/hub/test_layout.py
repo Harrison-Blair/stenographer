@@ -1193,7 +1193,7 @@ async def test_checks_wide_keeps_the_dialog_buttons_at_the_bottom_of_the_detail(
         detail = app.screen.query_one("#checks-detail").content_region
         row = app.screen.query_one("#checks-dialog-buttons").region
         assert row.bottom == detail.bottom
-        assert "[Q] Quick setup…" in _screen_text(app).splitlines()[row.y]
+        assert "[m] Models…" in _screen_text(app).splitlines()[row.y]
         assert _region_problems(app, app.checks_tab) == []
 
 
@@ -1349,11 +1349,10 @@ async def test_checks_fit_the_buttons_again_for_each_selected_check(tmp_path):
         await pilot.press("3", "left")
         await _until(pilot, lambda: app.checks_tab.report is not None)
         fixes = (
-            "[f] Fix: run quick setup",
             "[f] Fix: choose a microphone",
             "[f] Fix: set the hotkey",
         )
-        for index, fix in enumerate(fixes):
+        for index, fix in enumerate(fixes, start=1):
             app.checks_tab._select(index)
             await pilot.pause()
             await pilot.pause()

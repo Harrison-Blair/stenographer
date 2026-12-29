@@ -14,7 +14,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from stenographer.cli.setup.workflow import parse_sound_pack_choice
 from stenographer.cli.shared.console import Console
 from stenographer.cli.sounds import workflow as sounds
 from stenographer.cli.sounds.workflow import (
@@ -51,16 +50,6 @@ def test_menu_action_parses_selection_preview_and_cancel(answer, expected):
 def test_menu_action_rejects_invalid_input(answer):
     with pytest.raises(ValueError, match="P1-P5"):
         parse_menu_action(answer, 5)
-
-
-def test_setup_sound_pack_choice_accepts_number_name_and_enter():
-    choices = ("legacy", "warm-desk", "soft-electronic", "minimal-ui", "my-pack")
-
-    assert parse_sound_pack_choice("", "minimal-ui", choices) == "minimal-ui"
-    assert parse_sound_pack_choice("2", "minimal-ui", choices) == "warm-desk"
-    assert parse_sound_pack_choice("MY-PACK", "minimal-ui", choices) == "my-pack"
-    with pytest.raises(ValueError, match="available sound-pack"):
-        parse_sound_pack_choice("missing", "minimal-ui", choices)
 
 
 def test_list_marks_available_current_and_effective_pack():

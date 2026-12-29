@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     import threading
     from collections.abc import Callable, Mapping
     from pathlib import Path
-    from typing import TextIO
 
     from stenographer.lib.platform.asr_transport import AsrTransport
     from stenographer.lib.platform.command_runner import CommandRunner
@@ -91,11 +90,6 @@ class LinuxPlatform(DiagnosticsHostMixin):
             cancel=cancel,
             on_cancel=on_cancel,
         )
-
-    def capture_binding(self, stdin: TextIO, *, timeout: float) -> str:
-        from stenographer.lib.platform.linux.binding_capture import capture_binding
-
-        return capture_binding(stdin, timeout=timeout)
 
     # --- output ---
     def key_injector(self) -> KeyInjector:

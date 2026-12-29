@@ -33,7 +33,7 @@ Steps:
 
 A running service restarts on the new version. A stopped service stays stopped.
 A disabled service stays disabled. A new install is enabled, stays stopped, and
-prints the setup step.
+prints the model download steps.
 
 Every option is forwarded to install.sh (--no-enable, --no-start,
 --install-dir DIR, --verbose). When piping from curl, pass them after
@@ -144,8 +144,10 @@ main() {
 
     if [[ "${new_install}" -eq 1 ]]; then
         echo
-        echo "Next, configure stenographer and build the speech model, then start it:"
-        echo "  ~/.local/bin/stenographer setup --quick"
+        echo "Next, build the speech model, download the refine model (needs Ollama),"
+        echo "then start the service:"
+        echo "  ~/.local/bin/stenographer model download --asr"
+        echo "  ~/.local/bin/stenographer model download --refine"
         echo "  systemctl --user start stenographer.service"
     fi
 }

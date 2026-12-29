@@ -5,7 +5,7 @@ The host is user configuration, so it is normalised rather than rejected: a
 trailing slash, or a bare ``127.0.0.1:11434`` with no scheme, both name the
 same server. :func:`is_loopback` answers the one privacy-relevant question
 about it — whether a transcript sent to this host leaves the machine — for the
-config validator, the daemon banner, and the setup wizard alike.
+config validator and the daemon banner alike.
 """
 
 from __future__ import annotations

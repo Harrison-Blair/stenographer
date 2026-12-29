@@ -16,7 +16,6 @@ _HANDLERS = {
     "model": "stenographer.cli.model.download.handler:cmd_model_download",
     "doctor": "stenographer.cli.doctor.handler:cmd_doctor",
     "devices": "stenographer.cli.devices.handler:cmd_devices",
-    "setup": "stenographer.cli.setup.handler:cmd_setup",
     "sounds": "stenographer.cli.sounds.handler:cmd_sounds",
     "completion": "stenographer.cli.completion.handler:cmd_completion",
     "stats": "stenographer.cli.stats.handler:cmd_stats",

@@ -7,7 +7,6 @@ if TYPE_CHECKING:
     import threading
     from collections.abc import Callable, Mapping
     from pathlib import Path
-    from typing import TextIO
 
     from stenographer.lib.platform.command_runner import CommandRunner
     from stenographer.lib.platform.ffmpeg_decoder import FfmpegDecoder
@@ -63,8 +62,6 @@ class Platform(Protocol):
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> HotkeyListener: ...
-
-    def capture_binding(self, stdin: TextIO, *, timeout: float) -> str: ...
 
     # --- output ---
     def key_injector(self) -> KeyInjector: ...

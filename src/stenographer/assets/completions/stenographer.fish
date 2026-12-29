@@ -40,8 +40,6 @@ complete -c stenographer -n __stenographer_needs_command -f -a doctor \
     -d 'Probe required capabilities'
 complete -c stenographer -n __stenographer_needs_command -f -a devices \
     -d 'List audio input devices'
-complete -c stenographer -n __stenographer_needs_command -f -a setup \
-    -d 'Interactively configure stenographer'
 complete -c stenographer -n __stenographer_needs_command -f -a sounds \
     -d 'List, preview, or select a sound pack'
 complete -c stenographer -n __stenographer_needs_command -f -a completion \
@@ -51,7 +49,7 @@ complete -c stenographer -n __stenographer_needs_command -f -s h -l help \
 complete -c stenographer -n __stenographer_needs_command -f -l version \
     -d 'Show version'
 
-for command in run transcribe model doctor devices setup sounds stats completion
+for command in run transcribe model doctor devices sounds stats completion
     complete -c stenographer -n "__stenographer_command_is $command" -f -s h -l help \
         -d 'Show help'
 end
@@ -61,10 +59,6 @@ complete -c stenographer -n '__stenographer_command_is transcribe' -f -l raw \
 complete -c stenographer -n '__stenographer_command_is transcribe' -f -l refine \
     -d 'Clean the transcript through a local Ollama model'
 complete -c stenographer -n __stenographer_transcribe_file_needed -F
-complete -c stenographer -n '__stenographer_command_is setup' -f -l quick \
-    -d 'Configure essentials only'
-complete -c stenographer -n '__stenographer_command_is setup' -f -l default \
-    -d 'Write the annotated default configuration'
 
 complete -c stenographer -n '__stenographer_command_is sounds' -f -l list \
     -d 'List available sound packs'

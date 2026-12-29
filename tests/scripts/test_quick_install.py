@@ -19,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = "9.9.9"
 _INSTALLED_MARKER = f"stenographer stub {VERSION}"
-_SETUP_STEP = "stenographer setup --quick"
+_MODEL_STEP = "stenographer model download --asr"
 _CURL = """#!/bin/sh
 # Resolving the latest release asks for the effective URL.
 case " $* " in
@@ -198,7 +198,7 @@ def test_a_running_service_restarts_on_the_new_version(real_installer: Machine) 
         "--user start stenographer.service"
     )
     assert real_installer.installed_version() == _INSTALLED_MARKER
-    assert _SETUP_STEP not in result.stdout
+    assert _MODEL_STEP not in result.stdout
 
 
 def test_a_stopped_service_stays_stopped_after_an_update(real_installer: Machine) -> None:
@@ -210,10 +210,10 @@ def test_a_stopped_service_stays_stopped_after_an_update(real_installer: Machine
     assert real_installer.service_state == "stopped"
     assert "--user start stenographer.service" not in real_installer.service_calls
     assert real_installer.installed_version() == _INSTALLED_MARKER
-    assert _SETUP_STEP not in result.stdout
+    assert _MODEL_STEP not in result.stdout
 
 
-def test_a_new_install_stays_stopped_and_prints_the_setup_step(real_installer: Machine) -> None:
+def test_a_new_install_stays_stopped_and_prints_the_model_steps(real_installer: Machine) -> None:
     result = real_installer.run()
 
     assert result.returncode == 0, result.stderr
@@ -221,7 +221,7 @@ def test_a_new_install_stays_stopped_and_prints_the_setup_step(real_installer: M
     assert "--user start stenographer.service" not in real_installer.service_calls
     assert real_installer.unit_state == "enabled"
     assert real_installer.launcher.is_symlink()
-    assert _SETUP_STEP in result.stdout
+    assert _MODEL_STEP in result.stdout
 
 
 def test_running_again_repairs_an_installation(real_installer: Machine) -> None:
@@ -232,7 +232,7 @@ def test_running_again_repairs_an_installation(real_installer: Machine) -> None:
 
     assert result.returncode == 0, result.stderr
     assert real_installer.installed_version() == _INSTALLED_MARKER
-    assert _SETUP_STEP not in result.stdout
+    assert _MODEL_STEP not in result.stdout
 
 
 def test_a_disabled_service_stays_disabled_and_stopped(real_installer: Machine) -> None:

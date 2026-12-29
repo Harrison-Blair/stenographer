@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,9 +13,8 @@ class HostGuidance:
     """The host's user-facing prose: what the core prints but cannot phrase.
 
     Everything the CLI shows a user that is true only of one OS lives here —
-    capability labels and fix hints, the words for the background service and
-    the commands that control it, and the shell syntax for running against an
-    explicit config path. The core supplies the sentence frames; the host
+    capability labels and fix hints, and the words for the background service and
+    the commands that control it. The core supplies the sentence frames; the host
     supplies the clauses.
 
     ``capability_labels`` and ``capability_fix_hints`` are keyed by the
@@ -39,8 +38,5 @@ class HostGuidance:
     """Why the service state could not be determined, as a parenthetical clause."""
     service_start_command: str
     service_restart_command: str
-    service_log_command: str
-    run_with_config: Callable[[str], str]
-    """Build the shell line that runs the daemon against an explicit config path."""
     clipboard_read_fix_hints: Mapping[str, str] = field(default_factory=dict)
     """How to enable the optional clipboard restore, keyed like ``clipboard_fix_hints``."""

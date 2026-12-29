@@ -708,7 +708,7 @@ selected check with its state word, the result, fix guidance when available,
 `checked HH:MM` and the related path when one applies, and the buttons
 `[f] Fix: …` (for a warning or failure that has a fix), `[t] Test: …` (when
 the area has a test), `[l] Open log`, and `[c] Copy report`. The detail scrolls when it does not fit;
-`[Q] Quick setup…`, `[m] Models…`, and `[D] Defaults…` stay at its bottom. A row of
+`[m] Models…` and `[D] Defaults…` stay at its bottom. A row of
 buttons that does not fit on one line shows one button on each line.
 
 Checks has no frame of its own inside the Settings frame; in the wide and medium
@@ -729,11 +729,10 @@ no transcript text.
 | `enter` | Narrow tier: show the detail of the selected check. |
 | `escape` | Narrow tier: return from the detail to the list. |
 | `r` | Run the checks again. |
-| `f` | Fix: select the related Settings row, or open the Quick setup or Models dialog. |
+| `f` | Fix: select the related Settings row, or open the Models dialog. |
 | `t` | Test the area of the selected check. |
 | `l` | Open the log. |
 | `c` | Copy the check report. |
-| `shift+q` | Open Quick setup. |
 | `m` | Open Models. |
 | `shift+d` | Open Defaults. |
 
@@ -753,16 +752,11 @@ text, or a field of the log line. The copied report uses the same form.
 
 The dialogs:
 
-- **Quick setup** shows input access, microphone, and hotkey with their state
-  and current value. Press `t` to test the selected step and `e` to open its
-  setting.
 - **Models** shows the speech model with its size, as present or missing.
   Press `enter` on a missing model to build it. One download runs at a time; a
   notice shows when another one is running.
 - **Defaults** writes the default configuration after a confirmation and
   keeps the current file as a timestamped backup.
-
-The `stenographer setup` and `stenographer doctor` commands do not change.
 
 The Record meters use the saved spectrum floor for each new recording. Returning
 to a saved recording refreshes its transcript; deleting that session clears Record.

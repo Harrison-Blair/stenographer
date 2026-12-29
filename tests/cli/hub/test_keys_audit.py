@@ -28,7 +28,6 @@ from stenographer.cli.hub.export_dialog import ExportDialog
 from stenographer.cli.hub.hub_screen import HubScreen
 from stenographer.cli.hub.library_screen import LibraryScreen
 from stenographer.cli.hub.models_dialog import ModelsDialog
-from stenographer.cli.hub.quick_setup_dialog import QuickSetupDialog
 from stenographer.cli.hub.record_screen import RecordScreen
 from stenographer.cli.hub.rename_dialog import RenameDialog
 from stenographer.cli.hub.settings_screen import SettingsScreen
@@ -249,11 +248,6 @@ DIALOGS = {
         "settings",
         lambda p: _settings(p, "settings", "edit-config", "click:#config-discard"),
         QuitConfirm,
-    ),
-    "checks-quick-setup": (
-        "settings",
-        lambda p: _settings(p, "checks", "shift+q"),
-        QuickSetupDialog,
     ),
     "checks-models": ("settings", lambda p: _settings(p, "checks", "m"), ModelsDialog),
     "checks-defaults": ("settings", lambda p: _settings(p, "checks", "shift+d"), DefaultsDialog),

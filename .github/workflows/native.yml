@@ -48,7 +48,6 @@ jobs:
       - name: Frozen startup
         run: |
           dist/stenographer/stenographer --help
-          dist/stenographer/stenographer setup --help
           dist/stenographer/stenographer stats --help
       - name: Include license and acceptance status
         run: |

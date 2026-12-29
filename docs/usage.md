@@ -5,23 +5,12 @@
 This guide covers the settings and commands you may want after the first run.
 For the shortest path from install to dictation, see the [README](../README.md).
 If overlay backend imports fail, reinstall using the README installation method.
-If spectrum calibration reports "room noise changed during calibration; keep the
-room quiet and retry", repeat it in a quiet room.
 
 ## Configure a different workflow
 
-Run the setup wizard to review the hotkey, audio, ASR, feedback, and refine settings:
-
-```sh
-stenographer setup
-```
-
-For common settings only, use `stenographer setup --quick`. The wizard can
-check the microphone, clipboard, model, and input permissions, and offers the
-separate ASR model download. Nothing is downloaded until you
-choose it. Use hub Settings or the configuration file for the remaining settings.
-Spectrum calibration records only the quiet room, and both wizards skip it and
-keep the current floor when the overlay is off.
+Change settings in [hub Settings](hub.md) or in the configuration file. Type a
+hotkey as `KEY_*` names, joined with `+` for a chord. `stenographer doctor`
+checks the microphone, clipboard, model, and input permissions.
 
 ## Build the speech model
 
@@ -90,15 +79,15 @@ speaking and release to stop. In hold mode only the held press records; in
 toggle mode press once to start and again to stop. Agent, General, and cancel
 chords cannot be equal or subsets of one another.
 
-Save changes through the CLI when possible: comments and settings the CLI does
-not know about are preserved. Restart the service after saving:
+When hub Settings saves the file, it keeps comments and settings that
+Stenographer does not know about. Restart the service after saving:
 
 ```sh
 systemctl --user restart stenographer.service
 ```
 
-`stenographer setup --default` writes annotated defaults without prompting and
-backs up the previous configuration first.
+The Defaults dialog of the hub Checks tab writes annotated defaults and backs up
+the previous configuration first.
 
 ## Cancel a dictation
 
@@ -308,7 +297,7 @@ stenographer devices
 
 It lists the PipeWire sources that can record, one per line: the source name,
 then its description; `*` marks the default source. Monitors of outputs are not
-listed. Save a source name as `audio.input_device` (setup, or the Microphone row of
+listed. Save a source name as `audio.input_device` (the Microphone row of
 the hub Settings), or leave it empty to follow the default microphone. The
 values `pipewire`, `default`, and `pulse` also mean the default microphone. A
 number is a device index from an older version: it also means the default
