@@ -10,6 +10,7 @@ from typing import NamedTuple
 from stenographer.lib.config.document import ConfigDocument, SaveResult
 from stenographer.lib.config.errors import ConfigError
 from stenographer.lib.config.models import Config
+from stenographer.lib.refine.endpoints import normalize_host
 
 
 class Setting(NamedTuple):
@@ -182,6 +183,11 @@ class ConfigEditor:
     def _checked(self, dotted_key: str, value: object) -> Config:
         if self.config is None or self.document is None:
             raise RuntimeError("configuration is read-only")
+        # The document compares its text with this draft, so the draft holds the read form.
+        if dotted_key == "refine.host":
+            value = normalize_host(value)
+        elif dotted_key == "refine.model":
+            value = value.strip()
         group, _, key = dotted_key.partition(".")
         section = replace(getattr(self.config, group), **{key: value})
         candidate = replace(self.config, **{group: section})

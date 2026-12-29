@@ -83,8 +83,9 @@ class SettingsScreen(HubScreen):
     differs from the saved file. The line under the tabs shows the unsaved
     count and one message: the newest backup, the default of the selected
     row, or why the config refused a value. A text row edits in an input in
-    the row; while it has focus, letters go to it and only
-    ``escape``, ``enter``, ``tab`` and ``ctrl+s`` act.
+    the row; while it has focus, letters go to it. ``escape`` drops the typed
+    value; ``enter``, ``tab``, ``up``, ``down``, ``ctrl+s``, a click on another
+    row and the quit keys ``ctrl+c`` and ``ctrl+q`` keep it first.
     """
 
     SCREEN_TITLE = "Settings"
@@ -202,6 +203,15 @@ class SettingsScreen(HubScreen):
     def on_mount(self) -> None:
         self._sync_tab_widgets()
 
+    def on_screen_resume(self) -> None:
+        self.run_missing_checks()
+
+    def run_missing_checks(self) -> None:
+        """Run the checks when the Checks tab is selected and has no report."""
+        checks = self.checks_tab
+        if self.tab == "checks" and checks.report is None and not checks.checking:
+            checks.run_checks()
+
     def select_tab(self, tab: str) -> None:
         """Show one tab; unsaved changes stay."""
         if not self.commit_input():
@@ -209,9 +219,7 @@ class SettingsScreen(HubScreen):
         self.tab = tab
         if self.ready:
             self._sync_tab_widgets()
-        checks = self.checks_tab
-        if tab == "checks" and checks.report is None and not checks.checking:
-            checks.run_checks()
+        self.run_missing_checks()
         self.app.refresh_view()
 
     def _sync_tab_widgets(self) -> None:
@@ -461,7 +469,7 @@ class SettingsScreen(HubScreen):
 
     def _move_key(self, offset: int) -> None:
         editor = self._editor()
-        if editor is not None:
+        if editor is not None and self.commit_input():
             self.row_error = None
             editor.move_key(offset)
             self.app.refresh_view()
@@ -469,6 +477,9 @@ class SettingsScreen(HubScreen):
     async def action_edit_key(self) -> None:
         editor = self._editor()
         if editor is None:
+            return
+        if self.editing is not None:
+            self.commit_input()
             return
         key = editor.selected_key
         match editor.kind(key):
@@ -563,11 +574,13 @@ class SettingsScreen(HubScreen):
             self.set_focus(None)
 
     def commit_input(self) -> bool:
-        """Keep the value typed in the row input; false leaves the input open."""
+        """Keep the value typed in the row input; false leaves the input open and focused."""
         key = self.editing
         if key is None:
             return True
-        if not self._apply(key, self.query_one("#config-input", Input).value):
+        editor_input = self.query_one("#config-input", Input)
+        if not self._apply(key, editor_input.value):
+            editor_input.focus()
             return False
         self._close_input()
         self.app.refresh_view()
@@ -583,12 +596,14 @@ class SettingsScreen(HubScreen):
         if not isinstance(field, Field) or field not in self._rows.values():
             return
         editor = self._editor()
-        if editor is None or self.editing is not None:
+        if editor is None:
             return
         key = next(key for key, row in self._rows.items() if row is field)
-        if editor.selected_key == key:
+        if key == self.editing:
+            self.query_one("#config-input", Input).focus()
+        elif editor.selected_key == key:
             self.run_worker(self.action_edit_key(), group="settings-edit")
-        else:
+        elif self.commit_input():
             editor.select(key)
             self.app.refresh_view()
 
@@ -598,11 +613,13 @@ class SettingsScreen(HubScreen):
             self.app.refresh_view()
 
     def action_tab_row(self) -> None:
-        if self.editing is not None and not self.commit_input():
-            return
         self._move_key(1)
 
     def action_undo(self) -> None:
+        if self.editing is not None:
+            # The typed text is the newest edit.
+            self.action_escape()
+            return
         editor = self._editor()
         if editor is not None and editor.undo():
             self.app.refresh_view()
@@ -610,13 +627,19 @@ class SettingsScreen(HubScreen):
     def action_reset_key(self) -> None:
         editor = self._editor()
         if editor is not None:
+            self._close_input()
             self._apply(editor.selected_key, editor.default(editor.selected_key))
 
     def action_discard_all(self) -> None:
         editor = self._editor()
-        if editor is None or not editor.dirty:
+        if editor is None:
             return
         count = editor.unsaved_change_count
+        key = self.editing
+        if key is not None and not editor.is_changed(key):
+            count += self.query_one("#config-input", Input).value != editor.value(key)
+        if not count:
+            return
         self.app.push_screen(
             QuitConfirm(
                 f"Discard {count} unsaved change{'' if count == 1 else 's'}?",
@@ -629,10 +652,10 @@ class SettingsScreen(HubScreen):
     def _discard_all(self, confirmed: bool | None) -> None:
         editor = self._editor()
         if confirmed and editor is not None:
+            self._close_input()
             editor.discard()
             self.app.refresh_view()
 
     def action_save(self) -> None:
-        if self.editing is not None and not self.commit_input():
-            return
-        self.app.save_config()
+        if self.commit_input():
+            self.app.save_config()

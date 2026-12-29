@@ -406,3 +406,157 @@ def test_settings_device_list_does_not_open_after_the_user_leaves_the_row(tmp_pa
             assert not any(isinstance(screen, ChoiceDialog) for screen in app.screen_stack)
 
     asyncio.run(exercise())
+
+
+# An input that is still open
+
+
+async def _type(pilot, key, text):
+    """Type a value in the row of ``key`` and leave its input open."""
+    await _open(pilot, key)
+    await pilot.press("enter", "ctrl+a", "ctrl+k", *text)
+    await pilot.pause()
+
+
+@pytest.mark.parametrize(
+    ("way", "selected"),
+    [("click", "refine.host"), ("down", "refine.host"), ("up", "refine.vocabulary")],
+)
+async def test_settings_a_move_to_another_row_keeps_the_typed_value(tmp_path, way, selected):
+    app = _app(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _type(pilot, "refine.model", "small")
+        if way == "click":
+            await pilot.click(_field(app, "Cleanup server"))
+        else:
+            await pilot.press(way)
+        await pilot.pause()
+        assert app.config_editor.config.refine.model == "small"
+        assert app.config_editor.selected_key == selected
+        assert not app.screen.query(Input)
+
+
+@pytest.mark.parametrize("way", ["click", "down", "up"])
+async def test_settings_a_refused_value_stays_open_and_the_selection_does_not_move(tmp_path, way):
+    app = _app(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _type(pilot, "refine.model", "")
+        if way == "click":
+            await pilot.click(_field(app, "Cleanup server"))
+        else:
+            await pilot.press(way)
+        await pilot.pause()
+        assert app.config_editor.selected_key == "refine.model"
+        assert isinstance(app.screen.focused, Input)
+        assert f"{FAIL} Cleanup model must be non-empty" in _message(app)
+        await pilot.press(*"small", "enter")
+        assert app.config_editor.config.refine.model == "small"
+
+
+async def test_settings_enter_after_a_click_to_another_row_opens_the_input_there(tmp_path):
+    app = _app(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _type(pilot, "refine.model", "small")
+        await pilot.click(_field(app, "Cleanup server"))
+        await pilot.press("enter")
+        await pilot.pause()
+        [editor_input] = app.screen.query(Input)
+        assert editor_input.value == Config.defaults().refine.host
+        assert app.config_editor.config.refine.model == "small"
+
+
+async def test_settings_enter_after_a_click_beside_the_input_keeps_the_value(tmp_path):
+    app = _app(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _type(pilot, "refine.model", "small")
+        await pilot.click(_field(app, "Cleanup model"), offset=(4, 0))
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.config_editor.config.refine.model == "small"
+        assert not app.screen.query(Input)
+
+
+async def test_settings_undo_by_mouse_drops_only_the_typed_text(tmp_path):
+    app = _app(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _open(pilot, "refine.enabled")
+        await pilot.press("space")
+        await _type(pilot, "refine.model", "small")
+        await pilot.click("#config-undo")
+        await pilot.pause()
+        assert not app.screen.query(Input)
+        assert app.config_editor.config.refine.model == Config.defaults().refine.model
+        assert app.config_editor.config.refine.enabled is False
+        # Only the next undo takes back the older change.
+        await pilot.press("u")
+        assert not app.config_editor.dirty
+
+
+async def test_settings_reset_row_by_mouse_closes_the_input_and_resets(tmp_path):
+    app = _app(tmp_path, default_toml().replace("gemma4:e2b", "large"))
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _type(pilot, "refine.model", "small")
+        await pilot.click("#config-reset")
+        await pilot.pause()
+        assert not app.screen.query(Input)
+        assert app.config_editor.config.refine.model == Config.defaults().refine.model
+
+
+@pytest.mark.parametrize("other_change", [False, True])
+async def test_settings_discard_all_by_mouse_counts_and_drops_the_typed_text(
+    tmp_path, other_change
+):
+    app = _app(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _open(pilot, "refine.enabled")
+        if other_change:
+            await pilot.press("space")
+        await _type(pilot, "refine.model", "small")
+        await pilot.click("#config-discard")
+        await pilot.pause()
+        question = "Discard 2 unsaved changes?" if other_change else "Discard 1 unsaved change?"
+        assert question in _screen_text(app)
+        await pilot.press("n")
+        await pilot.pause()
+        assert app.screen.focused.value == "small"
+        assert app.config_editor.dirty is other_change
+        await pilot.click("#config-discard")
+        await pilot.pause()
+        await pilot.press("y")
+        await pilot.pause()
+        assert not app.screen.query(Input)
+        assert not app.config_editor.dirty
+        await pilot.press("ctrl+s")
+        assert Config.load(app.config_editor.path) == Config.defaults()
+
+
+async def test_settings_discard_all_with_an_unchanged_input_does_not_ask(tmp_path):
+    app = _app(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _type(pilot, "refine.model", Config.defaults().refine.model)
+        await pilot.click("#config-discard")
+        await pilot.pause()
+        assert app.screen is app.settings_screen
+
+
+@pytest.mark.parametrize(
+    ("key", "typed", "kept"),
+    [
+        ("refine.host", "localhost:11434", "http://localhost:11434"),
+        ("refine.host", "http://localhost:11434/", "http://localhost:11434"),
+        ("refine.host", " HTTP://localhost:11434 ", "http://localhost:11434"),
+        ("refine.model", " small ", "small"),
+    ],
+)
+async def test_settings_a_text_row_accepts_what_the_file_accepts(tmp_path, key, typed, kept):
+    app = _app(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _type(pilot, key, typed)
+        await pilot.press("enter")
+        await pilot.pause()
+        assert app.config_editor.value(key) == kept
+        assert _plain(_field(app, app.config_editor.label(key))) == kept
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        saved = Config.load(app.config_editor.path).refine
+        assert getattr(saved, key.removeprefix("refine.")) == kept
