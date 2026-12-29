@@ -19,7 +19,7 @@ from stenographer.cli.hub.config_dialog import ConfigPrompt
 from stenographer.cli.hub.config_view import ConfigEditor
 from stenographer.cli.hub.dialogs import QuitConfirm
 from stenographer.cli.hub.dictation_restart import (
-    SAVE_GROUP,
+    RESTART_GROUP,
     DictationRestart,
     service_settings_differ,
 )
@@ -60,6 +60,8 @@ class HubApp(App[None]):
         Binding("question_mark", "help", "Help for this screen", key_display="?"),
         ("q", "request_quit", "Quit"),
         ("ctrl+c", "request_quit", "Quit"),
+        # Also replaces the binding of Textual, which closes the hub without a question.
+        ("ctrl+q", "request_quit", "Quit"),
     ]
     CSS = (
         NO_BACKGROUND_CSS
@@ -98,8 +100,7 @@ class HubApp(App[None]):
         self.activity_status: str | None = None
         self.engine_sampler = engine_sampler or EngineSampler(services)
         self.dictation_restart = DictationRestart(self, restart_wait)
-        # Each config write and each restart that failed in the background.
-        self.save_failures: list[str] = []
+        self.restart_failures: list[str] = []
         self._busy: dict[str, str] = {}
         self._busy_lock = threading.Lock()
         if open_log is None:
@@ -341,9 +342,9 @@ class HubApp(App[None]):
         else:
             self.dictation_restart.request(message)
 
-    def save_failed(self, message: str) -> None:
-        """Show why a config write or a restart failed; quit then keeps the hub open."""
-        self.save_failures.append(message)
+    def restart_failed(self, message: str) -> None:
+        """Show why a restart failed; a quit that waits for it then keeps the hub open."""
+        self.restart_failures.append(message)
         self.notify(message, severity="error")
 
     def _default_setup_test(self, step_id: str, config: Config) -> str:
@@ -352,14 +353,32 @@ class HubApp(App[None]):
     # Quit rules (README §4.1)
 
     def action_request_quit(self) -> None:
-        if self.activity_status is not None or not self.settings_screen.commit_input():
+        if self.activity_status is None:
+            self._ask_to_quit(self._failure_counts())
+
+    def _failure_counts(self) -> tuple[int, int]:
+        """Return how many recordings could not save and how many restarts failed."""
+        return len(getattr(self.services, "failed_stops", ())), len(self.restart_failures)
+
+    def _new_failure(self, before: tuple[int, int]) -> str | None:
+        """Return why the hub stays open, from what failed since the user asked to quit."""
+        stops, restarts = self._failure_counts()
+        if stops > before[0]:
+            return "A recording could not save, so the hub stays open."
+        if restarts > before[1]:
+            return f"{self.restart_failures[-1]} Quit again to close the hub."
+        return None
+
+    def _ask_to_quit(self, failures: tuple[int, int]) -> None:
+        """Ask about unsaved changes and running work, one question at a time; then quit.
+
+        ``failures`` are the counts from when the user asked to quit.
+        """
+        if not self.settings_screen.commit_input():
             return
         if self.config_editor.dirty:
-            self._prompt_unsaved(self.action_request_quit)
+            self._prompt_unsaved(lambda: self._ask_to_quit(failures))
             return
-        self._continue_quit()
-
-    def _continue_quit(self) -> None:
         recording = self.services.recording
         work = []
         if recording:
@@ -368,11 +387,11 @@ class HubApp(App[None]):
             work.append(("saving", "Finish saving the stopped recordings."))
         if self.library_screen.files_running:
             work.append(("files", "Cancel the running file job."))
-        failed_before = len(getattr(self.services, "failed_stops", ()))
-        saves_failed_before = len(self.save_failures)
         if not work:
-            if self._saving_config():
-                self._start_quit(failed_before, saves_failed_before)
+            if self._restarts():
+                self._start_quit(failures)
+            elif reason := self._new_failure(failures):
+                self._quit_step_failed(reason)
             else:
                 self.exit()
             return
@@ -386,35 +405,31 @@ class HubApp(App[None]):
                 cancel="Keep recording" if recording else "Cancel",
                 quit_keys=True,
             ),
-            lambda confirmed: self._confirm_quit(
-                names, failed_before, saves_failed_before, confirmed
-            ),
+            lambda confirmed: self._confirm_quit(names, failures, confirmed),
         )
 
-    def _confirm_quit(
-        self, work: str, failed_before: int, saves_failed_before: int, confirmed: bool | None
-    ) -> None:
+    def _confirm_quit(self, work: str, failures: tuple[int, int], confirmed: bool | None) -> None:
         log.info(fmt_event("hub", "quit_confirmed", work=work, confirmed=bool(confirmed)))
         if confirmed:
-            self._start_quit(failed_before, saves_failed_before)
+            self._start_quit(failures)
 
-    def _start_quit(self, failed_before: int, saves_failed_before: int) -> None:
+    def _start_quit(self, failures: tuple[int, int]) -> None:
         self._switch("record")
         self.run_worker(
-            self._finish_work_and_quit(failed_before, saves_failed_before),
+            self._finish_work_and_quit(failures),
             name="quit-work",
             group="hub-work",
         )
 
-    def _saving_config(self) -> list[Worker]:
-        """Return the workers that write the config or restart the dictation service."""
-        return [worker for worker in self.workers if worker.group == SAVE_GROUP]
+    def _restarts(self) -> list[Worker]:
+        """Return the worker that restarts the dictation service, if one runs."""
+        return [worker for worker in self.workers if worker.group == RESTART_GROUP]
 
     def _show_quit_status(self, status: str) -> None:
         self.activity_status = status
         self.refresh_view()
 
-    async def _finish_work_and_quit(self, failed_before: int, saves_failed_before: int) -> None:
+    async def _finish_work_and_quit(self, failures: tuple[int, int]) -> None:
         services = self.services
         if services.recording:
             self._show_quit_status("Saving recording...")
@@ -428,8 +443,8 @@ class HubApp(App[None]):
             self._show_quit_status("Saving recordings...")
             await asyncio.to_thread(services.wait_for_stops)
         # A stop that failed after the question opened: Record must show it before the hub leaves.
-        if len(getattr(services, "failed_stops", ())) > failed_before:
-            self._quit_step_failed("A recording could not save, so the hub stays open.")
+        if reason := self._new_failure(failures):
+            self._quit_step_failed(reason)
             return
         if self.library_screen.files_running:
             self._show_quit_status("Canceling the file job...")
@@ -439,16 +454,16 @@ class HubApp(App[None]):
                 log_failure(log, logging.ERROR, "hub: files_cancel_failed", exc, safe=True)
                 self._quit_step_failed(f"Could not cancel the file job: {exc}")
                 return
-        # The write of the defaults starts a restart when it ends.
-        while saves := self._saving_config():
+        if restarts := self._restarts():
             self._show_quit_status("Restarting dictation...")
-            await self.workers.wait_for_complete(saves)
-        # Also a failure from while the question was open or the recording saved.
-        if len(self.save_failures) > saves_failed_before:
-            self._quit_step_failed(f"{self.save_failures[-1]} Quit again to close the hub.")
-            return
+            await self.workers.wait_for_complete(restarts)
         self.activity_status = None
-        self.exit()
+        if self.screen is not self.current_hub_screen:
+            # The user opened a dialog during the wait, and the quit keys do not act in one.
+            self._quit_step_failed("The hub stays open for this dialog. Quit again to close it.")
+            return
+        # Settings and Library stay usable during the wait, so look again.
+        self._ask_to_quit(failures)
 
     def _quit_step_failed(self, message: str) -> None:
         self.notify(message, severity="error")

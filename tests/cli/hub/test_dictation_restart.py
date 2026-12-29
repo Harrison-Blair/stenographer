@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
 from textual.widgets import Input, Static
 
+from stenographer.cli.hub.config_dialog import ConfigPrompt
 from stenographer.cli.hub.config_view import ConfigEditor
+from stenographer.cli.hub.defaults_dialog import DefaultsDialog
 from stenographer.cli.hub.dialogs import QuitConfirm
 from stenographer.cli.hub.doctor_view import DoctorReport
 from stenographer.cli.hub.services import HubServices
+from stenographer.cli.hub.vocabulary_dialog import VocabularyDialog
 from stenographer.lib.config import document
 from stenographer.lib.config.defaults import default_toml
 from stenographer.lib.config.errors import ConfigPersistenceError
@@ -36,10 +40,12 @@ class DictationHost(FakePlatform):
         # The hotkey that each start of the service read, and the thread that asked for it.
         self.started_with = []
         self.threads = []
+        self.probe_threads = []
         # One systemctl failure for each restart, or None.
         self.refusals = []
         # Whether each start still runs 2 s later; a missing entry means yes.
         self.stays_up = []
+        self.stopped_state = "failed"
         self.overlapped = False
         self.waits = []
         self.entered = threading.Event()
@@ -47,6 +53,7 @@ class DictationHost(FakePlatform):
         self.release.set()
 
     def probe_host(self):
+        self.probe_threads.append(threading.current_thread())
         return SimpleNamespace(service_active=self.state)
 
     def restart_service(self):
@@ -64,7 +71,7 @@ class DictationHost(FakePlatform):
     async def wait(self, seconds):
         self.waits.append(seconds)
         if self.stays_up and not self.stays_up.pop(0):
-            self.state = "failed"
+            self.state = self.stopped_state
 
 
 def _hub(tmp_path, content=None, **kwargs):
@@ -134,6 +141,8 @@ async def test_ctrl_s_restarts_the_active_service_and_says_so(tmp_path):
         await _until(pilot, lambda: RESTARTED in _notices(app))
         assert host.started_with == ["KEY_F13"]
         assert threading.main_thread() not in host.threads
+        assert len(host.probe_threads) == 2
+        assert threading.main_thread() not in host.probe_threads
         assert host.waits == [2.0]
         assert _notices(app) == [RESTARTED]
         app.settings_screen.open_setting("audio.input_device")
@@ -221,7 +230,7 @@ async def test_defaults_that_reset_only_the_echo_filter_do_not_restart(tmp_path)
         assert host.started_with == []
 
 
-@pytest.mark.parametrize("state", ["inactive", None])
+@pytest.mark.parametrize("state", ["inactive", "deactivating", None])
 async def test_a_save_does_not_start_a_service_that_was_stopped_or_is_unknown(tmp_path, state):
     app, host = _hub(tmp_path)
     host.state = state
@@ -304,25 +313,25 @@ async def test_a_refused_restart_shows_the_reason_and_keeps_the_saved_file(tmp_p
         assert host.waits == []
 
 
-async def test_a_service_that_stops_after_the_restart_is_reported_and_checks_run_again(tmp_path):
-    probes = []
-
-    def probe(_config):
-        probes.append("probe")
-        return DoctorReport((), ())
-
-    app, host = _hub(tmp_path, doctor_probe=probe)
+async def test_a_service_that_stops_after_the_restart_is_reported(tmp_path):
+    app, host = _hub(tmp_path)
     host.stays_up = [False]
     async with app.run_test(size=(150, 45)) as pilot:
-        await pilot.press("3", "left")
-        await _until(pilot, lambda: app.checks_tab.report is not None)
-        await pilot.press("left")
         await _change(pilot)
         await pilot.press("ctrl+s")
         await _until(pilot, lambda: _notices(app) != [])
         assert _notices(app) == [NOT_STARTED]
-        # The report from before the restart still shows a running service.
-        await _until(pilot, lambda: len(probes) == 2)
+
+
+async def test_a_service_that_tries_to_start_again_is_not_a_successful_restart(tmp_path):
+    app, host = _hub(tmp_path)
+    host.stays_up = [False]
+    host.stopped_state = "activating"
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _change(pilot)
+        await pilot.press("ctrl+s")
+        await _until(pilot, lambda: _notices(app) != [])
+        assert _notices(app) == [NOT_STARTED]
 
 
 async def test_a_corrected_microphone_restarts_the_service_that_did_not_start(tmp_path):
@@ -338,14 +347,104 @@ async def test_a_corrected_microphone_restarts_the_service_that_did_not_start(tm
         assert len(host.started_with) == 2
 
 
-async def test_a_save_restarts_a_service_that_had_failed_when_the_hub_opened(tmp_path):
+@pytest.mark.parametrize("state", ["failed", "activating"])
+async def test_a_save_restarts_a_service_that_did_not_start(tmp_path, state):
     app, host = _hub(tmp_path)
-    host.state = "failed"
+    host.state = state
     async with app.run_test(size=(150, 45)) as pilot:
         await _change(pilot)
         await pilot.press("ctrl+s")
         await _until(pilot, lambda: RESTARTED in _notices(app))
         assert host.started_with == ["KEY_F13"]
+
+
+# The report of Checks
+
+
+class CountingProbe:
+    """A check probe that numbers its reports; each run can wait for its release."""
+
+    def __init__(self):
+        self.runs = 0
+        self.release = threading.Event()
+        self.release.set()
+
+    def __call__(self, _config):
+        self.runs += 1
+        run = self.runs
+        self.release.wait(5)
+        return DoctorReport((), (f"run {run}",))
+
+
+def _report(app) -> str | None:
+    report = app.checks_tab.report
+    return None if report is None else report.warnings[0]
+
+
+@pytest.mark.parametrize("starts", [True, False])
+async def test_a_restart_drops_the_report_and_the_next_look_runs_the_checks(tmp_path, starts):
+    probe = CountingProbe()
+    app, host = _hub(tmp_path, doctor_probe=probe)
+    host.stays_up = [starts]
+    async with app.run_test(size=(150, 45)) as pilot:
+        await pilot.press("3", "left")
+        await _until(pilot, lambda: _report(app) == "run 1")
+        await pilot.press("left")
+        await _change(pilot)
+        await pilot.press("ctrl+s")
+        await _until(pilot, lambda: _notices(app) != [])
+        await pilot.pause(0.1)
+        assert _report(app) is None
+        assert probe.runs == 1
+        await pilot.press("left")
+        await _until(pilot, lambda: _report(app) == "run 2")
+
+
+async def test_a_restart_runs_the_checks_at_once_while_they_are_on_screen(tmp_path):
+    probe = CountingProbe()
+    app, host = _hub(tmp_path, doctor_probe=probe)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _change(pilot)
+        await pilot.press("ctrl+s", "left")
+        await _until(pilot, lambda: _report(app) == "run 1")
+        host.release.set()
+        await _until(pilot, lambda: _report(app) == "run 2")
+
+
+async def test_checks_run_when_the_user_returns_to_them_after_a_restart(tmp_path):
+    probe = CountingProbe()
+    app, host = _hub(tmp_path, doctor_probe=probe)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _change(pilot)
+        await pilot.press("ctrl+s", "left")
+        await _until(pilot, lambda: _report(app) == "run 1")
+        await pilot.press("1")
+        host.release.set()
+        await _until(pilot, lambda: RESTARTED in _notices(app))
+        await pilot.pause(0.1)
+        assert probe.runs == 1
+        await pilot.press("3")
+        await _until(pilot, lambda: _report(app) == "run 2")
+
+
+async def test_a_check_run_from_before_the_restart_does_not_put_its_report_back(tmp_path):
+    probe = CountingProbe()
+    probe.release.clear()
+    app, _host = _hub(tmp_path, doctor_probe=probe)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await pilot.press("3", "left")
+        await _until(pilot, lambda: probe.runs == 1)
+        await pilot.press("left")
+        await _change(pilot)
+        await pilot.press("ctrl+s")
+        await _until(pilot, lambda: RESTARTED in _notices(app))
+        probe.release.set()
+        await pilot.pause(0.2)
+        assert _report(app) is None
+        await pilot.press("left")
+        await _until(pilot, lambda: _report(app) == "run 2")
 
 
 # A recording in the hub
@@ -393,46 +492,185 @@ async def test_quit_waits_for_a_running_restart(tmp_path):
     assert host.waits == [2.0]
 
 
-async def test_quit_waits_for_the_write_of_the_defaults_and_its_restart(tmp_path, monkeypatch):
-    writing, release = threading.Event(), threading.Event()
+async def _start_recording(pilot):
+    """Start a recording in the hub and let its later stop end at once."""
+    app = pilot.app
+    await pilot.press("space")
+    await _until(pilot, lambda: app.services.recording and app.activity_status is None)
+    app.services.session.release.set()
+    return app.services.session
+
+
+async def test_ctrl_q_asks_about_the_recording_and_waits_for_the_restart(tmp_path):
+    app, host = _hub(tmp_path)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        session = await _start_recording(pilot)
+        await _change(pilot)
+        await pilot.press("ctrl+s", "ctrl+q")
+        await pilot.pause()
+        assert isinstance(app.screen, QuitConfirm)
+        assert "stop" not in session.actions
+        await pilot.press("y")
+        await _until(pilot, lambda: "stop" in session.actions)
+        await pilot.press("ctrl+q")
+        await pilot.pause(0.1)
+        assert app.is_running
+        host.release.set()
+        await _closed(pilot)
+
+
+async def test_ctrl_q_does_not_close_the_hub_from_a_dialog(tmp_path):
+    app, _host = _hub(tmp_path)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await pilot.press("3", "left")
+        await pilot.press("shift+d")
+        await pilot.pause()
+        dialog = app.screen
+        assert isinstance(dialog, DefaultsDialog)
+        await pilot.press("ctrl+q")
+        await pilot.pause(0.1)
+        assert app.is_running
+        assert app.screen is dialog
+
+
+@pytest.mark.parametrize("recording", [False, True])
+async def test_a_restart_that_fails_during_a_quit_question_keeps_the_hub_open(tmp_path, recording):
+    app, host = _hub(tmp_path)
+    host.release.clear()
+    host.stays_up = [False]
+    async with app.run_test(size=(150, 45)) as pilot:
+        if recording:
+            await _start_recording(pilot)
+        await _change(pilot)
+        await pilot.press("ctrl+s")
+        await _change(pilot, value="KEY_RIGHTSHIFT")
+        await pilot.press("q")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfigPrompt)
+        host.release.set()
+        await _until(pilot, lambda: NOT_STARTED in _notices(app))
+        await pilot.press("d")
+        await pilot.pause()
+        if recording:
+            assert isinstance(app.screen, QuitConfirm)
+            await pilot.press("y")
+        await _until(pilot, lambda: f"{NOT_STARTED} Quit again to close the hub." in _notices(app))
+        assert app.is_running
+        await pilot.press("q")
+        await _closed(pilot)
+
+
+async def _wait_of_quit(pilot, host):
+    """Quit while a restart runs, so that the hub waits for it."""
+    await _change(pilot)
+    await pilot.press("ctrl+s", "q")
+    await _until(pilot, lambda: "Restarting dictation..." in _screen_text(pilot.app))
+
+
+@pytest.mark.parametrize("typed", [False, True])
+async def test_quit_asks_again_about_a_change_from_during_its_wait(tmp_path, typed):
+    app, host = _hub(tmp_path)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _wait_of_quit(pilot, host)
+        if typed:
+            await _type(pilot, "refine.model", "small")
+        else:
+            await _change(pilot, "refine.model", "small")
+        host.release.set()
+        await _until(pilot, lambda: isinstance(app.screen, ConfigPrompt))
+        await pilot.press("s")
+        await _closed(pilot)
+    assert _saved(app).refine.model == "small"
+    assert len(host.started_with) == 2
+
+
+async def test_quit_stays_open_for_a_refused_value_from_during_its_wait(tmp_path):
+    app, host = _hub(tmp_path)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _wait_of_quit(pilot, host)
+        await _type(pilot, "refine.model", "")
+        host.release.set()
+        await _until(pilot, lambda: "Cleanup model must be non-empty" in _screen_text(app))
+        assert app.is_running
+        assert app.activity_status is None
+
+
+async def test_quit_asks_again_about_a_file_job_from_during_its_wait(tmp_path):
+    app, host = _hub(tmp_path)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _wait_of_quit(pilot, host)
+        app.library_screen.files_submitting = 1
+        host.release.set()
+        await _until(pilot, lambda: isinstance(app.screen, QuitConfirm))
+        assert "Cancel the running file job." in _screen_text(app)
+        await pilot.press("n")
+        app.library_screen.files_submitting = 0
+        assert app.is_running
+        await pilot.press("q")
+        await _closed(pilot)
+
+
+async def test_quit_does_not_close_over_a_dialog_from_during_its_wait(tmp_path):
+    app, host = _hub(tmp_path)
+    host.release.clear()
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _wait_of_quit(pilot, host)
+        await pilot.press("3")
+        app.settings_screen.open_setting("refine.vocabulary")
+        await pilot.press("enter")
+        await pilot.pause()
+        dialog = app.screen
+        assert isinstance(dialog, VocabularyDialog)
+        host.release.set()
+        await _until(pilot, lambda: any("Quit again" in text for text in _notices(app)))
+        assert app.is_running
+        assert app.screen is dialog
+
+
+# The write of the defaults
+
+
+async def test_no_edit_comes_between_the_yes_and_the_write_of_the_defaults(tmp_path, monkeypatch):
     save = document.save_defaults
+    threads = []
 
     def slow_save(path):
-        writing.set()
-        release.wait(5)
+        threads.append(threading.current_thread())
+        time.sleep(1)
         return save(path)
 
     monkeypatch.setattr(document, "save_defaults", slow_save)
-    app, host = _hub(tmp_path, SHIFTED)
-    async with app.run_test(size=(150, 45)) as pilot:
-        await _write_defaults(pilot)
-        await _until(pilot, writing.is_set)
-        await pilot.press("q")
-        await pilot.pause(0.1)
-        assert app.is_running
-        release.set()
-        await _closed(pilot)
-    assert host.started_with == ["KEY_RIGHTALT"]
-
-
-async def test_quit_stays_open_when_the_defaults_cannot_be_written(tmp_path, monkeypatch):
-    writing, release = threading.Event(), threading.Event()
-
-    def failing_save(_path):
-        writing.set()
-        release.wait(5)
-        raise ConfigPersistenceError("no space left on device")
-
-    monkeypatch.setattr(document, "save_defaults", failing_save)
     app, _host = _hub(tmp_path, SHIFTED)
     async with app.run_test(size=(150, 45)) as pilot:
         await _write_defaults(pilot)
-        await _until(pilot, writing.is_set)
-        await pilot.press("q")
-        release.set()
-        await _until(pilot, lambda: any("Quit again" in text for text in _notices(app)))
-        assert app.is_running
-        assert "no space left on device" in _notices(app)[-1]
+        await pilot.pause()
+        await _type(pilot, "refine.model", "small")
+        await pilot.press("ctrl+s")
+        await _until(pilot, lambda: RESTARTED in _notices(app))
+        await pilot.pause(1.2)
+        assert _saved(app).refine.model == "small"
+    assert threads == [threading.main_thread()]
+
+
+async def test_defaults_that_cannot_be_written_show_the_reason_and_keep_the_draft(
+    tmp_path, monkeypatch
+):
+    def failing_save(_path):
+        raise ConfigPersistenceError("no space left on device")
+
+    monkeypatch.setattr(document, "save_defaults", failing_save)
+    app, host = _hub(tmp_path, SHIFTED)
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _change(pilot, "refine.model", "small")
+        await _write_defaults(pilot)
+        await _until(pilot, lambda: _notices(app) != [])
+        assert _notices(app) == ["no space left on device"]
+        assert app.config_editor.config.refine.model == "small"
+        assert host.started_with == []
 
 
 @pytest.mark.parametrize("failure", ["systemctl", "stopped"])

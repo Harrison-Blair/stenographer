@@ -17,7 +17,6 @@ from textual.widgets import Static
 
 from stenographer.cli.hub.config_view import ConfigEditor
 from stenographer.cli.hub.defaults_dialog import DefaultsDialog
-from stenographer.cli.hub.dictation_restart import SAVE_GROUP
 from stenographer.cli.hub.doctor_view import (
     CHECK_GROUPS,
     DOCTOR_STATE_GLYPHS,
@@ -548,6 +547,15 @@ class ChecksTab(Vertical):
         self.app.refresh_view()
         self.app.run_worker(self._load_report(), group="doctor", exclusive=True)
 
+    def drop_report(self) -> None:
+        """Forget the report, also that of a run in progress; the next look runs the checks."""
+        self.app.workers.cancel_group(self.app, "doctor")
+        self.report = None
+        self.checking = False
+        if self.app.current_mode == "settings":
+            self.app.settings_screen.run_missing_checks()
+        self.app.refresh_view()
+
     async def _load_report(self) -> None:
         app = self.app
         try:
@@ -699,22 +707,19 @@ class ChecksTab(Vertical):
     def _defaults_closed(self, path: pathlib.Path, confirmed: bool | None) -> None:
         log.info(fmt_event("hub", "setup_defaults_confirmed", confirmed=bool(confirmed)))
         if confirmed:
-            self.app.run_worker(self._write_defaults(path), group=SAVE_GROUP)
+            self._write_defaults(path)
 
-    async def _write_defaults(self, path: pathlib.Path) -> None:
+    def _write_defaults(self, path: pathlib.Path) -> None:
         from stenographer.lib.config.document import save_defaults
 
         app = self.app
-
-        def write():
-            # The service has the settings of the file, not those of the unsaved draft.
-            return ConfigEditor(path).config, save_defaults(path)
-
         try:
-            before, result = await asyncio.to_thread(write)
+            # The service has the settings of the file, not those of the unsaved draft.
+            before = ConfigEditor(path).config
+            result = save_defaults(path)
         except (ConfigError, ConfigPersistenceError) as exc:
             log_failure(log, logging.ERROR, "hub: setup_defaults_failed", exc, safe=True)
-            app.save_failed(str(exc))
+            app.notify(str(exc), severity="error")
             return
         app.config_editor = ConfigEditor(path)
         suffix = f"; backup: {result.backup_path}" if result.backup_path is not None else ""

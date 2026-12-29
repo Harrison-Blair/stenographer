@@ -21,6 +21,7 @@ class QuitConfirm(PromptScreen[bool]):
         ("y", "confirm", "Confirm"),
         ("q", "confirm_quit", "Confirm"),
         ("ctrl+c", "confirm_quit", "Confirm"),
+        ("ctrl+q", "confirm_quit", "Confirm"),
         ("n", "cancel", "Cancel"),
         ("escape", "cancel", "Cancel"),
         Binding("question_mark", "app.help", "Help", show=False),

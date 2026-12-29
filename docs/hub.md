@@ -48,7 +48,7 @@ same as the key.
 | Key | Action |
 | --- | --- |
 | `?` | Open the help overlay of the current screen; `?` or `escape` closes it. |
-| `q` / `ctrl+c` | Quit. The hub asks first while a recording runs or still saves, while a file job runs, and while Settings has unsaved changes. |
+| `q` / `ctrl+c` / `ctrl+q` | Quit. The hub asks first while a recording runs or still saves, while a file job runs, and while Settings has unsaved changes. |
 
 While a text input has focus, such as the Library search or a Settings row,
 letters, `?`, and `q` go to the input. The hint row then shows only the keys
@@ -112,15 +112,18 @@ session is active, `space` pauses or resumes it. Recording continues when you
 change screens. The hub runs recording start, stop, and save work in the
 background so the interface can remain responsive.
 
-Press `q` or `ctrl+c` to quit. When work is active, the hub asks one question
-that lists each action: stop and save the recording, finish saving the stopped
-recordings, and cancel the running file job. Press `y`, `q`, or `ctrl+c` (or click the
-confirm button) to run the actions in order and quit; press `n` or `escape` (or
-click the cancel button) to keep working. If a recording cannot save or the
-file job cannot cancel, a notice shows the error and the hub stays open. A
+Press `q`, `ctrl+c`, or `ctrl+q` to quit. When work is active, the hub asks one
+question that lists each action: stop and save the recording, finish saving the
+stopped recordings, and cancel the running file job. Press `y`, `q`, `ctrl+c`, or
+`ctrl+q` (or click the confirm button) to run the actions in order and quit;
+press `n` or `escape` (or click the cancel button) to keep working. If a
+recording cannot save or the file job cannot cancel, a notice shows the error and
+the hub stays open. A
 cancelled file job does not leave a partial output file. The hub then waits for
-a save or a restart of dictation that still runs. If that fails, the hub stays
-open with the reason; quit again to close it. If a start, stop, or
+a restart of dictation that still runs. If a restart fails after you press the
+quit key, the hub stays open with the reason; quit again to close it. If you
+change a setting or start new work during the wait, the hub asks again before it
+closes; it also stays open for a dialog that you opened. If a start, stop, or
 save operation is still in progress, wait for its status to finish before you
 send another quit key.
 
@@ -524,7 +527,7 @@ not write it to logs, history, or analytics. A session without a title loads as
 before.
 
 For delete and job cancellation confirmations, press `y` to confirm or `n`
-to keep the session or job. `q` and `ctrl+c` do not confirm these prompts.
+to keep the session or job. `q`, `ctrl+c`, and `ctrl+q` do not confirm these prompts.
 
 While a re-diarize, re-transcribe, rename, title, delete, or file job changes a
 session, that session is busy: its Edit title, Generate title, Rename, Re-diarize,
@@ -660,7 +663,10 @@ marks the selected row. The controls are:
 
 While an input in a row has focus, letters go to the input. `enter` keeps the
 value, `escape` cancels it, `tab` keeps it and selects the next row, and
-`ctrl+s` keeps it and saves.
+`ctrl+s` keeps it and saves. `up`, `down`, and a click on another row also keep
+it; a value that is not valid stays open with its reason, and the selection does
+not move. The Undo button drops the typed value, and Reset row and Discard all
+drop it too.
 
 A `●` marks a row whose value differs from the saved file, not from the
 default. The tab row holds `[u] Undo`, `[D] Reset row`, `Discard all`, and
@@ -704,9 +710,11 @@ Settings apply to new sessions and jobs. Recordings that run and file jobs that
 you already submitted keep their settings.
 
 After a save that changes a setting of dictation, the hub restarts the dictation
-service if it is active or failed to start, and shows `Saved. Dictation restarted.` A restart ends a
-dictation in progress; a recording in the hub goes on. If the restart fails, a
-notice shows the reason and the saved file stays. If the service stops again
+service if it runs, failed to start, or is trying to start again, and shows
+`Saved. Dictation restarted.` A restart ends a dictation in progress; a recording
+in the hub goes on. Checks drops its last report after a restart, and runs the
+checks again when you next look at it. If the restart fails, a notice shows the
+reason and the saved file stays. If the service stops again
 within 2 seconds, the notice is `Dictation did not start. Open Checks.` The hub
 does not restart dictation when only the echo filter changed, when the service was
 stopped, or when `STENOGRAPHER_CONFIG` is set. In the last case, restart
@@ -785,8 +793,9 @@ The microphone test lists the PipeWire microphones and does not capture audio.
 The microphone check fails when `pw-record` or `pactl` is missing or no
 microphone is found. The input device check warns when `audio.input_device` is
 a number from an older version; pick the microphone again. The
-sound test plays the preview of the sound pack. Checks does not start or
-restart the system service; [a save in Settings](#settings) restarts it.
+sound test plays the preview of the sound pack. A check run does not start or
+restart the system service; [a save in Settings](#settings) and Defaults can
+restart it.
 
 Recent warnings, under `recent warnings`, show only the
 time, the level, the event token, such as `live: system_source_failed`, and a
@@ -799,8 +808,8 @@ The dialogs:
   Press `enter` on a missing model to build it. One download runs at a time; a
   notice shows when another one is running.
 - **Defaults** writes the default configuration after a confirmation and
-  keeps the current file as a timestamped backup. Like a save in Settings, it
-  restarts dictation if its settings changed.
+  keeps the current file as a timestamped backup. It follows the
+  restart rule of [a save in Settings](#settings).
 
 Returning to a saved recording refreshes its transcript; deleting that session clears
 Record.

@@ -18,12 +18,13 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-# The worker group of each config write and each restart: quit waits for it.
-SAVE_GROUP = "config-save"
+# The worker group of the restarts: quit waits for it.
+RESTART_GROUP = "dictation-restart"
 # A restart reports success before the service checks its microphone and keys.
 _SETTLE_SECONDS = 2.0
-# A service that did not start is ``failed``; one that somebody stopped is ``inactive``.
-_RESTARTED_STATES = ("active", "failed")
+# A service that did not start is ``failed``, or ``activating`` while its next automatic try
+# waits; one that somebody stopped is ``inactive``.
+_RESTARTED_STATES = ("active", "activating", "failed")
 
 
 def service_settings_differ(before: Config | None, after: Config) -> bool:
@@ -49,11 +50,11 @@ class DictationRestart:
         self._running = False
 
     def request(self, saved: str) -> None:
-        """Restart the service if it runs or failed; if not, only show ``saved``."""
+        """Restart the service unless it was stopped; then only show ``saved``."""
         self._saved = saved
         if not self._running:
             self._running = True
-            self._app.run_worker(self._run(), name="dictation-restart", group=SAVE_GROUP)
+            self._app.run_worker(self._run(), group=RESTART_GROUP)
 
     async def _run(self) -> None:
         services = self._app.services
@@ -64,6 +65,8 @@ class DictationRestart:
                 state = await asyncio.to_thread(services.dictation_state)
                 if state in _RESTARTED_STATES:
                     failure = await self._restart()
+                    # The last report is from before the restart.
+                    self._app.checks_tab.drop_report()
                     saved = "Saved. Dictation restarted."
             except Exception as exc:
                 # A crash of this worker would close the hub, and with it a live recording.
@@ -71,7 +74,7 @@ class DictationRestart:
                 failure = f"Saved. Dictation did not restart: {exc}"
         self._running = False
         if failure is not None:
-            self._app.save_failed(failure)
+            self._app.restart_failed(failure)
         else:
             self._app.notify(saved)
 
@@ -85,8 +88,6 @@ class DictationRestart:
         await self._wait(_SETTLE_SECONDS)
         if await asyncio.to_thread(services.dictation_state) != "active":
             log.error(fmt_event("hub", "dictation_start_failed"))
-            # The last report is from before the restart.
-            self._app.checks_tab.run_checks()
             return "Dictation did not start. Open Checks."
         log.info(fmt_event("hub", "dictation_restarted"))
         return None

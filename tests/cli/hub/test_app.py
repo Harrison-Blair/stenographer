@@ -203,7 +203,7 @@ async def test_pilot_app_shutdown_during_lifecycle_work_does_not_fail_refresh(tm
     assert services.recording
 
 
-@pytest.mark.parametrize("confirm_key", ["ctrl+c", "q"])
+@pytest.mark.parametrize("confirm_key", ["ctrl+c", "ctrl+q", "q"])
 async def test_pilot_quit_keys_confirm_recording_prompt(confirm_key, tmp_path):
     services = FakeServices()
     services.recording = True
