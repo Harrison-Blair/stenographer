@@ -23,8 +23,8 @@ instructions.
 > [!NOTE]
 > This `README.md` was generated with AI, but reviewed for accuracy by a human
 
-Default hotkeys: Right Ctrl selects the Agent profile; Right Alt selects
-General cleanup. Both use hybrid mode: tap to latch, or hold, speak,
+Default hotkeys: Right Ctrl and Right Alt each start a dictation with the same
+cleanup. Both use hybrid mode: tap to latch, or hold, speak,
 and release; plain hold-to-talk and toggle modes are optional. Press Escape at
 any point during an utterance to cancel it; nothing is transcribed or pasted.
 
@@ -133,8 +133,8 @@ default configuration directory. For example:
 
 ```toml
 [stenographer.hotkey]
-binding = "KEY_RIGHTCTRL"          # Agent
-general_binding = "KEY_RIGHTALT"  # General
+binding = "KEY_RIGHTCTRL"          # dictation key
+general_binding = "KEY_RIGHTALT"  # second dictation key
 mode = "toggle"       # or "hold"
 cancel_binding = "KEY_ESC"  # "" disables cancellation
 
@@ -143,7 +143,6 @@ overlay = false
 sound_pack = "minimal-ui"
 
 [stenographer.delivery]
-copy_original = true      # Agent only
 restore_clipboard = true
 ```
 
@@ -152,9 +151,8 @@ service after editing it with `systemctl --user restart stenographer.service`.
 
 ## Dictate
 
-Right Ctrl selects Agent, the universal default for agent-directed dictation.
-Right Alt selects General, which retains the original transcript-cleanup
-behavior. Both bindings share the configured mode:
+Right Ctrl and Right Alt start the same dictation. Both bindings share the
+configured mode:
 
 - Hold it, speak, and release for push-to-talk.
 - Tap it, speak, and tap again to stop a latched recording.
@@ -164,16 +162,13 @@ behavior. Both bindings share the configured mode:
 Otherwise the transcript is pasted at your cursor. By default, when clipboard
 capture and restoration are available, your previous item is restored about
 half a second later unless you copied something newer. Configure this with
-`restore_clipboard`. When Agent changes the text and
-`stenographer.delivery.copy_original` is enabled, the app attempts to copy the
-original immediately before the rewritten text. This copy is best effort; a
-clipboard history can keep both. See
-[Keep your clipboard](docs/usage.md#keep-your-clipboard).
+`restore_clipboard`. See [Keep your clipboard](docs/usage.md#keep-your-clipboard).
 Use `mode = "hold"` for push-to-talk only or `mode = "toggle"` for press/press.
 The formatter capitalizes the pronoun `i`, including when surrounded by punctuation.
 
-Set `binding` (Agent) or `general_binding` to any `KEY_*` chord to rebind it. Binding errors identify the setting that contains the invalid chord.
-Agent, General, and cancel chords may not be equal or subsets of one another.
+Set `binding` or `general_binding` to any `KEY_*` chord to rebind it. Binding errors identify the setting that contains the invalid chord.
+The two dictation chords and the cancel chord may not be equal or subsets of
+one another.
 
 ## Common commands
 
@@ -248,17 +243,11 @@ The [terminal hub](docs/hub.md) has three screens: Record, Library, and
 Settings. Recording starts only when you press `space`; changing screens
 does not stop a recording. File jobs run in the background, one at a time.
 
-A [refine](docs/refine.md) pass, on by default, provides exactly two built-in
-profiles through one local Ollama model. Agent rewrites jumbled requests into
-concise instructions. It can rephrase, reorder, group ideas, and remove
-repetitions while the prompt requires every distinct fact, reason, request,
-uncertainty, and authorization limit to survive. It never acts on the request.
-Agent trusts the model to preserve meaning: it has no semantic or length-ratio
-checks, so changed names, numbers, negations, uncertainty, or authorization can
-reach the cursor. It retains response-format, empty-output, truncation, and
-wrapper checks. Detected refinement failures deliver the original formatted
-transcript. General retains its original length and numeral checks.
-General keeps the original filler and self-correction cleanup behavior
+A [refine](docs/refine.md) pass, on by default, cleans each transcript through
+one local Ollama model. It removes hesitation fillers and applies your spoken
+self-corrections. A reply that changes a number, or is much shorter or longer
+than your words, is refused. Detected refinement failures deliver the original
+formatted transcript. The model runs
 (`gemma4:e2b` by default) on `127.0.0.1`, so the text still never leaves your
 machine. Turn it off or point it elsewhere in `[stenographer.refine]`; a
 non-loopback host sends transcripts there over the network. The hub also sends

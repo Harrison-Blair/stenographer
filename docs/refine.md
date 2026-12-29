@@ -12,74 +12,11 @@ the transcript stays on your machine. Turn it off, or point it at another
 host, in `[stenographer.refine]`; a non-loopback host sends transcript text
 there.
 
-## The two profiles
+## What refine does
 
-There are exactly two built-ins. The hotkey captures the selected profile when
-recording starts; it cannot change during that utterance. Both profiles share
-the configured host, model, ten-word minimum, and model residency lifecycle.
-
-- **Agent** (Right Ctrl, and the default for upgraded partial configs) rewrites
-  jumbled requests into concise instructions for an agent. It can substantially
-  rephrase, reorder, group related ideas, remove repetitions, and collapse
-  explicit self-corrections. It must preserve every distinct fact, reason,
-  request, uncertainty, condition, and authorization limit. It never performs
-  or answers the request. After Agent changes the text, if
-  `stenographer.delivery.copy_original` is enabled, the app attempts to copy
-  the unrefined transcript before delivering the rewrite. This copy is best
-  effort; a clipboard history can keep both. See
-  [Keep your clipboard](usage.md#keep-your-clipboard).
-- **General** (Right Alt) is the original cleanup behavior described below.
-
-Agent uses bundled structural writing rules adapted from the MIT-licensed
-`asd-ste100` skill, with a contextual base glossary. These favor short, active
-sentences, one instruction per sentence, plain verbs, and lists for three or
-more steps or conditions. Glossary meanings guide the rewrite in context,
-rather than replacing words globally. Necessary precision and uncertainty
-have priority over brevity. The adaptation does not include ASD's copyrighted
-dictionary and does not claim certified ASD-STE100 compliance. Attribution and
-the complete MIT notice are bundled in
-[`asd-ste100-MIT.txt`](../src/stenographer/assets/licenses/asd-ste100-MIT.txt).
-No external skill files are read at runtime.
-
-Agent trusts the model to preserve meaning through these prompt instructions.
-It does not compare the input and output for names, numbers, literals, negations,
-uncertainty, conditions, scope, or authorization. It has no input/output length
-ratio limit. A parsed, non-empty, untruncated rewrite is accepted after one
-wrapping quote pair or code fence is removed; a reply still wrapped after that
-is rejected. Malformed responses are also rejected.
-
-Meaning-changing rewrites can therefore reach the cursor, including changed
-names or numbers, lost uncertainty, or changed authorization. Real-model
-acceptance and human review are needed to assess fidelity. General retains its
-original length and numeral checks. A detected format, parsing, or transport
-failure delivers the original formatted transcript instead.
-
-The overlay shows Transcribing, Refining, and Delivering, then briefly reports
-Applied, Skipped, or Fallback. It does not name the profile, and it never
-displays transcript content.
-
-## Agent real-model acceptance
-
-The synthetic acceptance corpus exercises the production Agent refiner with
-an already installed local model. Run it optionally on a real machine with
-Ollama running:
-
-```sh
-STENOGRAPHER_INTEGRATION=1 .venv/bin/pytest -s -m integration tests/lib/refine/test_agent_acceptance_smoke.py
-```
-
-It checks rewritten structure and selected details with synthetic transcripts.
-The corpus preserves former semantic-guard refusal examples as model-quality
-cases, not requirements for code to reject a reply. Review the printed rewrites
-against each case's meaning checklist, including
-which condition or negation applies to each request. The harness lowers its
-word threshold to exercise short regression cases without changing your
-configuration. It does not access a microphone or download a model. Do not run
-it in CI or a sandbox. Real-model rewrite quality remains unverified in the
-sandbox. Passing this corpus provides evidence for its cases, rather than a
-guarantee for arbitrary dictation.
-
-## What General does
+Both dictation keys give the same cleanup. The overlay shows Transcribing,
+Refining, and Delivering, then briefly reports Applied, Skipped, or Fallback.
+It never displays transcript content.
 
 Speech is not writing. You restart sentences, you say "um", you correct
 yourself half a word in. Refine removes that without changing what you said:
@@ -96,7 +33,7 @@ yourself half a word in. Refine removes that without changing what you said:
   as the numbering. No `- ` and no `1.` is added; see [What you will
   see](#what-you-will-see) for how to say a list so it lands as one.
 
-The General prompt instructs the model not to summarize, answer or respond,
+The prompt instructs the model not to summarize, answer or respond,
 add facts, or add headers, bold, digit-numbered lists, or other markdown. It
 also instructs the model to preserve names, numbers, and quoted phrases. The
 output guard checks formatting, length, and numerals; it does not enforce
@@ -294,24 +231,19 @@ or not, and it is recorded as its own outcome rather than a failure — see
   is already loaded; see [Residency](#residency) for what happens when it is
   not.
 - The reply is not a usable chat response.
-- The output guard refuses the reply. Both profiles refuse empty output
-  and replies still wrapped in quotes or a code fence after one wrapping pair
-  is stripped.
-
-  **General** also refuses output shorter than 0.30 or longer than 1.6 times
-  the input. Its numeral check preserves multiplicity: a reply cannot add, repeat, or
-  reformat a numeral. It can drop a numeral only when a correction such as
-  "no wait", "actually", "sorry", or "I mean" follows it within six words.
-  Thus "at 3, no wait, 4" may become "at 4". "not" and "wait" alone do not
-  retract numbers. The model decides whether to apply the correction.
-  The 0.30 floor allows substantial shortening after spoken retractions.
-
-  **Agent** has no length-ratio or semantic checks. It trusts the model's
-  meaning preservation, as described under [The two profiles](#the-two-profiles).
+- The output guard refuses the reply. It refuses empty output and replies still
+  wrapped in quotes or a code fence after one wrapping pair is stripped. It also
+  refuses output shorter than 0.30 or longer than 1.6 times the input. Its
+  numeral check preserves multiplicity: a reply cannot add, repeat, or reformat
+  a numeral. It can drop a numeral only when a correction such as "no wait",
+  "actually", "sorry", or "I mean" follows it within six words. Thus "at 3, no
+  wait, 4" may become "at 4". "not" and "wait" alone do not retract numbers.
+  The model decides whether to apply the correction. The 0.30 floor allows
+  substantial shortening after spoken retractions.
 
 A detected refinement failure delivers the text you would have got with refine
-switched off. An accepted rewrite can still change meaning; Agent does not check
-for semantic changes, and General's mechanical checks cannot prove fidelity.
+switched off. An accepted reply can still change meaning; the mechanical checks
+cannot prove fidelity.
 
 ## Residency
 

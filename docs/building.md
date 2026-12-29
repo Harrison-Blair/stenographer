@@ -51,13 +51,12 @@ files from entering packages when a builder traverses an ignored directory.
 After changing the policy, build and verify the wheel and source distribution
 with `scripts/verify_distributions.py`, check archive contents, and verify that
 the source distribution can build a wheel. Preserve the source distribution's
-installer scripts and all required package resources. The Agent rewrite
-prompt's MIT attribution is packaged at
-`stenographer/assets/licenses/asd-ste100-MIT.txt` in wheels and retained under
-`src/` in source distributions. The model attribution files
+installer scripts and all required package resources. The model attribution files
 (`underdog-bark-3.0-pro-NOTICE.txt`, `silero-vad-MIT.txt`, and
 `nemotron-3-diarization-OpenMDW-1.1-NOTICE.txt`) and the NeMo-Speech.cpp notices
-(`nemo-speech/`) sit in the same folder, as do the Bark Pro converter and its venv lock under
+(`nemo-speech/`) are packaged at `stenographer/assets/licenses/` in wheels and
+retained under `src/` in source distributions, as are the Bark Pro converter and
+its venv lock under
 `stenographer/assets/convert/`. One model is committed to Git in
 `stenographer/assets/models/`:
 
