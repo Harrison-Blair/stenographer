@@ -35,13 +35,12 @@ def classify_worker_failure(exc: WorkerError) -> str:
 
 def should_arm_idle_timer(
     *,
-    idle_seconds: float,
     hold_active: bool,
     shutdown_requested: bool,
     process_alive: bool,
 ) -> bool:
     """Whether an idle-eviction timer may be armed right now. PURE."""
-    return idle_seconds > 0 and not hold_active and not shutdown_requested and process_alive
+    return not hold_active and not shutdown_requested and process_alive
 
 
 def decode_timeout_seconds(sample_frames: int) -> float:

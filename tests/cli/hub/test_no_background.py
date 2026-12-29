@@ -14,7 +14,7 @@ from textual.widgets import Input, Static
 from stenographer.cli.hub.app import HubApp
 from stenographer.cli.hub.config_dialog import ConfigPrompt
 from stenographer.cli.hub.config_view import ConfigEditor
-from stenographer.cli.hub.dialogs import QuitConfirm
+from stenographer.cli.hub.dialogs import CancelingFiles, QuitConfirm
 from stenographer.cli.hub.doctor_view import DoctorCheck, DoctorReport
 from stenographer.cli.hub.rename_dialog import RenameDialog
 from stenographer.cli.hub.widgets.help_overlay import HelpOverlay
@@ -28,7 +28,6 @@ class FakeSession:
     speakers = (("speaker-1", "Speaker 1"),)
     source_states: ClassVar[dict[str, str]] = {"mic": "on", "system": "on"}
     levels_dbfs: ClassVar[dict[str, float]] = {"mic": -24.0, "system": -18.0}
-    meter_floor_dbfs = -70.0
     failed_phrase_count = 0
     elapsed_seconds = 12.0
     queue_depth = 0
@@ -143,10 +142,15 @@ async def test_hub_sections_and_dialogs_do_not_paint_backgrounds(tmp_path):
         _painted_backgrounds(app, "Quit dialog", errors)
         await pilot.press("escape")
 
-        app.push_screen(ConfigPrompt("Edit a value", initial="value"))
+        app.push_screen(ConfigPrompt("Save the changes?"))
         await pilot.pause()
         _painted_backgrounds(app, "Config dialog", errors)
         await pilot.press("escape")
+
+        app.push_screen(CancelingFiles())
+        await pilot.pause()
+        _painted_backgrounds(app, "Canceling dialog", errors)
+        app.pop_screen()
 
         app.push_screen(RenameDialog(FakeSession.speakers, {"speaker-1": "#5fd7ff"}))
         await pilot.pause()

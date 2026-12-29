@@ -18,7 +18,7 @@ import time
 import evdev
 import pytest
 
-from stenographer.lib.hotkey.binding import parse_binding
+from stenographer.lib.hotkey.binding import CANCEL_KEY, parse_binding
 from stenographer.lib.platform.linux import hotkey as hotkey_module
 from stenographer.lib.platform.linux.evdev_key_table import EvdevKeyTable
 from stenographer.lib.platform.linux.hotkey import (
@@ -72,6 +72,8 @@ def _listener():
         lock=threading.RLock(),
         binding=frozenset({_CHORD_KEY}),
         on_binding_start=lambda: edges.append("start"),
+        cancel=parse_binding(CANCEL_KEY, EvdevKeyTable()),
+        on_cancel=lambda: edges.append("cancel"),
     )
     return listener, edges
 
@@ -157,6 +159,8 @@ def test_detected_device_that_cannot_be_opened_backs_off_instead_of_spinning(mon
         lock=threading.RLock(),
         binding=parse_binding("KEY_RIGHTALT", EvdevKeyTable()),
         on_binding_start=lambda: None,
+        cancel=parse_binding(CANCEL_KEY, EvdevKeyTable()),
+        on_cancel=lambda: None,
     )
     listener.start()
     try:

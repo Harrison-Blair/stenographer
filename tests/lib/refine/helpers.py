@@ -10,6 +10,7 @@ from stenographer.lib.refine import ollama_refiner
 from stenographer.lib.refine.client import installed_models
 from stenographer.lib.refine.factory import MIN_WORDS
 from stenographer.lib.refine.ollama_refiner import OllamaRefiner
+from stenographer.lib.transcribe.worker import IDLE_UNLOAD_SECONDS
 
 SPOKEN = "um i think we should ship it on thursday no wait friday okay "
 CLEANED = "I think we should ship it on Friday. "
@@ -83,7 +84,7 @@ def installed_refiner() -> OllamaRefiner:
         host=section.host,
         model=section.model,
         min_words=MIN_WORDS,
-        keep_alive=Config.defaults().asr.idle_unload_seconds,
+        keep_alive=IDLE_UNLOAD_SECONDS,
     )
     if not built.warm():
         pytest.skip(f"{section.model} could not be loaded on {section.host}")

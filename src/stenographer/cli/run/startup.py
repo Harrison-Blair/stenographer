@@ -59,7 +59,7 @@ def run(cfg: Config) -> int:
         try:
             from stenographer.overlay.supervision.overlay_supervisor import OverlaySupervisor
 
-            status = OverlaySupervisor(cfg.feedback.spectrum_floor_dbfs)
+            status = OverlaySupervisor()
         except Exception as exc:
             log_failure(log, logging.WARNING, "overlay: unavailable", exc, safe=True)
 

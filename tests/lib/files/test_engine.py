@@ -537,7 +537,7 @@ def test_source_name_copy_uses_a_safe_lowercase_suffix(tmp_path, name, copied):
     decoder = RecordingDecoder()
 
     class Worker:
-        def __init__(self, _config, *, transport):
+        def __init__(self, *, transport):
             self.calls = 0
 
         def transcribe(self, _samples):

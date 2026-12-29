@@ -12,12 +12,10 @@ import pytest
 from stenographer.lib.contracts.constants import SPECTRUM_BANDS
 from stenographer.overlay.spectrum.analysis import (
     ATTACK_SECONDS,
-    DEFAULT_SPECTRUM_FLOOR_DBFS,
     DISPLAY_GAMMA,
     DISPLAY_RANGE_DBFS,
     FFT_MIN_SIZE,
-    MAX_SPECTRUM_FLOOR_DBFS,
-    MIN_SPECTRUM_FLOOR_DBFS,
+    MAX_DISPLAY_FLOOR_DBFS,
     RELEASE_SECONDS,
     SPECTRUM_CEILING_DBFS,
     SPECTRUM_FPS,
@@ -34,11 +32,14 @@ from stenographer.overlay.spectrum.spectrum_analyzer import SpectrumAnalyzer
 
 _RATE = 16000
 _FRAME_SECONDS = 1.0 / SPECTRUM_FPS
+# Two microphones, 30 dB apart.
+_QUIET_GAIN = 0.0
+_LOUD_GAIN = 30.0
 
 
 def _levels(samples: object) -> np.ndarray:
-    """The analyzer's own unsmoothed path: band dBFS mapped onto display levels."""
-    return display_levels(_band_dbfs(samples, _RATE))
+    """The analyzer's own unsmoothed path: band dBFS above the start floor."""
+    return display_levels(_band_dbfs(samples, _RATE), MAX_DISPLAY_FLOOR_DBFS)
 
 
 def _tone(
@@ -79,7 +80,7 @@ def test_band_range_clamps_to_device_nyquist_and_eight_kilohertz() -> None:
 
 
 def test_fixed_mapping_is_exact_at_floor_and_ceiling() -> None:
-    floor = DEFAULT_SPECTRUM_FLOOR_DBFS
+    floor = MAX_DISPLAY_FLOOR_DBFS
     ceiling = min(SPECTRUM_CEILING_DBFS, floor + DISPLAY_RANGE_DBFS)
     midpoint = (floor + ceiling) / 2.0
     dbfs = np.array([floor - 20.0, floor, midpoint, ceiling, 0.0, *([floor] * 13)])
@@ -140,7 +141,7 @@ def test_digital_silence_and_nonfinite_samples_produce_zero_levels() -> None:
 
 
 def test_first_frame_voice_response_is_immediate() -> None:
-    analyzer = SpectrumAnalyzer(DEFAULT_SPECTRUM_FLOOR_DBFS)
+    analyzer = SpectrumAnalyzer()
     signal = _tone(1000.0, 0.01)
     first = analyzer.update(signal, _RATE, stream_epoch=1)
     unsmoothed = quantize_spectrum(_levels(signal))
@@ -150,7 +151,7 @@ def test_first_frame_voice_response_is_immediate() -> None:
 
 
 def test_release_reaches_near_baseline_within_seven_frames() -> None:
-    analyzer = SpectrumAnalyzer(DEFAULT_SPECTRUM_FLOOR_DBFS)
+    analyzer = SpectrumAnalyzer()
     tone = _tone(1000.0, 0.01)
     analyzer.update(tone, _RATE, stream_epoch=1)
 
@@ -176,69 +177,25 @@ def test_attack_and_release_use_their_documented_time_constants() -> None:
     assert np.all(attacked > released)
 
 
-def test_output_does_not_depend_on_prior_recordings() -> None:
-    after_history = SpectrumAnalyzer(DEFAULT_SPECTRUM_FLOOR_DBFS)
-    for _ in range(SPECTRUM_FPS * 3):
-        after_history.update(_tone(1000.0, 0.5), _RATE, stream_epoch=7)
-    after_history.begin_recording()
+@pytest.mark.parametrize("sample_rate", [_RATE, 48000])
+@pytest.mark.parametrize("restart", ["recording", "epoch", "reset"])
+def test_samples_and_motion_do_not_reach_the_next_recording(restart: str, sample_rate: int) -> None:
+    analyzer = SpectrumAnalyzer()
+    # Loud in every band, so the learned floor stays at its start value.
+    history = np.random.default_rng(1).standard_normal(4 * 1536) * 0.3
+    for block in history.reshape(4, -1):
+        analyzer.update(block, sample_rate, stream_epoch=1)
 
-    fresh = SpectrumAnalyzer(DEFAULT_SPECTRUM_FLOOR_DBFS)
-    signal = _tone(440.0, 0.01)
+    if restart == "recording":
+        analyzer.begin_recording()
+    elif restart == "reset":
+        analyzer.reset()
+    epoch = 2 if restart == "epoch" else 1
+    block = _tone(440.0, 0.05)[:128]
 
-    assert after_history.update(signal, _RATE, stream_epoch=7) == fresh.update(
-        signal, _RATE, stream_epoch=7
+    assert analyzer.update(block, _RATE, stream_epoch=epoch) == SpectrumAnalyzer().update(
+        block, _RATE, stream_epoch=1
     )
-
-
-def test_configured_floor_controls_analyzer_mapping() -> None:
-    signal = _tone(1000.0, 0.008)
-    sensitive = SpectrumAnalyzer(-50.0).update(signal, _RATE, stream_epoch=1)
-    suppressed = SpectrumAnalyzer(-30.0).update(signal, _RATE, stream_epoch=1)
-
-    assert max(sensitive) > 0
-    assert max(suppressed) == 0
-
-
-def test_sustained_signal_never_becomes_the_display_baseline() -> None:
-    floors = tuple([-70.0] * SPECTRUM_BANDS)
-    analyzer = SpectrumAnalyzer(floors)
-    signal = _tone(1000.0, 0.002)
-
-    first = analyzer.update(signal, _RATE, stream_epoch=1)
-    for _ in range(SPECTRUM_FPS * 120):
-        last = analyzer.update(signal, _RATE, stream_epoch=1)
-
-    assert max(first) > 0
-    assert last == first
-
-
-def test_reused_analyzer_matches_fresh_analyzer_after_reconfiguration() -> None:
-    reused = SpectrumAnalyzer(DEFAULT_SPECTRUM_FLOOR_DBFS)
-    for _ in range(5):
-        reused.update(_tone(2000.0, 0.3, sample_rate=48000), 48000, stream_epoch=3)
-
-    blocks = [
-        _tone(300.0, 0.02),
-        _tone(1000.0, 0.01),
-        np.zeros(128, dtype=np.float32),
-        _tone(4000.0, 0.05),
-    ]
-    fresh = SpectrumAnalyzer(DEFAULT_SPECTRUM_FLOOR_DBFS)
-    for block in blocks:
-        assert reused.update(block, _RATE, stream_epoch=4) == fresh.update(
-            block, _RATE, stream_epoch=4
-        )
-
-    # A stream-epoch change alone still reconfigures (clears retained state).
-    assert reused.update(blocks[0], _RATE, stream_epoch=5) == SpectrumAnalyzer(
-        DEFAULT_SPECTRUM_FLOOR_DBFS
-    ).update(blocks[0], _RATE, stream_epoch=5)
-
-    # A sample-rate change alone still reconfigures.
-    tone_8k = _tone(1000.0, 0.02, sample_rate=8000)
-    assert reused.update(tone_8k, 8000, stream_epoch=5) == SpectrumAnalyzer(
-        DEFAULT_SPECTRUM_FLOOR_DBFS
-    ).update(tone_8k, 8000, stream_epoch=5)
 
 
 def test_cached_band_ranges_match_boolean_mask_oracle() -> None:
@@ -274,7 +231,7 @@ def test_cached_band_ranges_match_boolean_mask_oracle() -> None:
 
 def test_partial_block_shift_matches_roll_oracle_in_place() -> None:
     rng = np.random.default_rng(7)
-    analyzer = SpectrumAnalyzer(DEFAULT_SPECTRUM_FLOOR_DBFS)
+    analyzer = SpectrumAnalyzer()
     window_size = round(_RATE * WINDOW_SECONDS)
     fill = rng.uniform(-0.1, 0.1, window_size).astype(np.float32)
     analyzer.update(fill, _RATE, stream_epoch=1)
@@ -297,49 +254,6 @@ def test_quantization_is_clamped_deterministic_and_exactly_eighteen_levels() -> 
 
     assert len(quantized) == SPECTRUM_BANDS
     assert quantized == (0, 0, 128, 255, 255, 0, 255, 0, *([0] * 10))
-
-
-@pytest.mark.parametrize(
-    "floor",
-    [
-        MIN_SPECTRUM_FLOOR_DBFS - 0.1,
-        MAX_SPECTRUM_FLOOR_DBFS + 0.1,
-        float("inf"),
-        float("nan"),
-    ],
-)
-def test_a_scalar_floor_outside_the_usable_range_is_refused(floor: float) -> None:
-    """A floor above the ceiling would invert the display mapping, and one
-    below -96 dBFS would map dither noise to full-height bars.
-    """
-    with pytest.raises(ValueError, match="spectrum floor must be in"):
-        display_levels(np.full(SPECTRUM_BANDS, -30.0), floor)
-
-
-@pytest.mark.parametrize("floor", [object(), "quiet", {"band": 1}])
-def test_a_floor_that_is_neither_a_number_nor_a_profile_is_refused(floor: object) -> None:
-    with pytest.raises(TypeError, match="number or 18-band sequence"):
-        display_levels(np.full(SPECTRUM_BANDS, -30.0), floor)
-
-
-@pytest.mark.parametrize("size", [SPECTRUM_BANDS - 1, SPECTRUM_BANDS + 1, 0])
-def test_a_calibrated_profile_must_name_every_band(size: int) -> None:
-    with pytest.raises(ValueError, match=f"requires {SPECTRUM_BANDS} bands"):
-        display_levels(np.full(SPECTRUM_BANDS, -30.0), np.full(size, -45.0))
-
-
-@pytest.mark.parametrize("bad", [-200.0, 0.0, float("nan")])
-def test_one_unusable_band_invalidates_a_whole_profile(bad: float) -> None:
-    profile = np.full(SPECTRUM_BANDS, -45.0)
-    profile[3] = bad
-
-    with pytest.raises(ValueError, match="spectrum floor must be in"):
-        display_levels(np.full(SPECTRUM_BANDS, -30.0), profile)
-
-
-def test_an_analyzer_cannot_be_built_on_an_unusable_floor() -> None:
-    with pytest.raises(ValueError, match="spectrum floor must be in"):
-        SpectrumAnalyzer(0.0)
 
 
 @pytest.mark.parametrize("samples", [object(), "audio", {"left": 1}])
@@ -372,3 +286,103 @@ def test_beginning_a_recording_before_any_block_has_nothing_to_clear() -> None:
     assert analyzer.update(np.zeros(0, dtype=np.float32), _RATE, stream_epoch=0) == (
         (0,) * SPECTRUM_BANDS
     )
+
+
+def _room_noise(seconds: float, gain_db: float) -> np.ndarray:
+    """Steady noise with band levels near -80 dBFS at 0 dB gain."""
+    rng = np.random.default_rng(1)
+    return _at_rms(rng.standard_normal(round(seconds * _RATE)), -70.0 + gain_db)
+
+
+def _speech(seconds: float, gain_db: float) -> np.ndarray:
+    """A 120 Hz voice with 3.5 syllables a second, over the room noise."""
+    times = np.arange(round(seconds * _RATE)) / _RATE
+    voice = sum(np.sin(2 * np.pi * 120 * k * times) / k for k in range(1, 45))
+    voice *= np.clip(np.sin(2 * np.pi * 3.5 * times), 0.0, 1.0)
+    return _at_rms(voice, -45.0 + gain_db) + _room_noise(seconds, gain_db)
+
+
+def _at_rms(samples: np.ndarray, dbfs: float) -> np.ndarray:
+    return samples / np.sqrt(np.mean(samples**2)) * 10 ** (dbfs / 20)
+
+
+def _mean_bar(analyzer: SpectrumAnalyzer, samples: np.ndarray, *, stream_epoch: int = 1) -> float:
+    """Feed *samples* in capture blocks and return the mean bar height, 0 to 1."""
+    size = round(_RATE * WINDOW_SECONDS)
+    frames = [
+        analyzer.update(block, _RATE, stream_epoch=stream_epoch, elapsed=size / _RATE)
+        for block in samples[: samples.size // size * size].reshape(-1, size)
+    ]
+    return float(np.mean(frames)) / 255
+
+
+@pytest.mark.parametrize("gain_db", [_QUIET_GAIN, _LOUD_GAIN])
+def test_quiet_speech_moves_the_bars_and_room_noise_does_not(gain_db: float) -> None:
+    analyzer = SpectrumAnalyzer()
+
+    assert _mean_bar(analyzer, _room_noise(4, gain_db)) < 0.02
+    assert _mean_bar(analyzer, _speech(4, gain_db)) > 0.1
+    _mean_bar(analyzer, _room_noise(0.5, gain_db))  # the last syllable falls
+    assert _mean_bar(analyzer, _room_noise(4, gain_db)) < 0.02
+
+
+@pytest.mark.parametrize("restart", ["recording", "epoch", "reset"])
+def test_the_learned_floor_stays_over_a_new_recording_and_a_new_stream(restart: str) -> None:
+    analyzer = SpectrumAnalyzer()
+    _mean_bar(analyzer, _room_noise(2, _QUIET_GAIN))
+    learned = _mean_bar(analyzer, _speech(0.3, _QUIET_GAIN))
+    _mean_bar(analyzer, _room_noise(2, _QUIET_GAIN))
+
+    if restart == "recording":
+        analyzer.begin_recording()
+    elif restart == "reset":
+        analyzer.reset()
+    epoch = 2 if restart == "epoch" else 1
+
+    assert learned > 0.1
+    # The first syllable shows at once: nothing has to be learned again.
+    again = _mean_bar(analyzer, _speech(0.3, _QUIET_GAIN), stream_epoch=epoch)
+    assert again == pytest.approx(learned, abs=0.02)
+
+
+def test_speech_shows_after_a_change_to_a_quieter_microphone() -> None:
+    analyzer = SpectrumAnalyzer()
+    _mean_bar(analyzer, _speech(4, _LOUD_GAIN))
+    analyzer.begin_recording()
+
+    assert _mean_bar(analyzer, _speech(2, _QUIET_GAIN), stream_epoch=2) > 0.1
+
+
+@pytest.mark.parametrize("onset", [0, 400, 500], ids=["block_start", "in_block", "block_end"])
+def test_sound_after_digital_silence_does_not_fill_the_bars(onset: int) -> None:
+    """A muted microphone sends zeros, and the sound can start inside a block."""
+    sound = _speech(4, _LOUD_GAIN)
+    direct = _mean_bar(SpectrumAnalyzer(), sound)
+    silence = np.zeros(3 * _RATE // 512 * 512 + onset)
+
+    after_silence = SpectrumAnalyzer()
+    assert _mean_bar(after_silence, silence[: silence.size - onset]) == 0
+    assert _mean_bar(after_silence, np.concatenate([silence[:onset], sound])) == pytest.approx(
+        direct, abs=0.03
+    )
+
+
+def test_the_bars_settle_after_the_room_gets_louder() -> None:
+    analyzer = SpectrumAnalyzer()
+    _mean_bar(analyzer, _room_noise(2, _QUIET_GAIN))
+
+    assert _mean_bar(analyzer, _room_noise(1, _QUIET_GAIN + 20)) > 0.1
+    _mean_bar(analyzer, _room_noise(7, _QUIET_GAIN + 20))
+    assert _mean_bar(analyzer, _room_noise(2, _QUIET_GAIN + 20)) < 0.02
+
+
+def test_a_sustained_loud_signal_stays_visible() -> None:
+    analyzer = SpectrumAnalyzer()
+    signal = _tone(1000.0, 0.02)
+
+    first = analyzer.update(signal, _RATE, stream_epoch=1)
+    for _ in range(SPECTRUM_FPS * 120):
+        last = analyzer.update(signal, _RATE, stream_epoch=1)
+
+    assert max(first) > 0
+    assert max(last) == pytest.approx(max(first), abs=1)

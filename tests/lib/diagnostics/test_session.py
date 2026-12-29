@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Session assembly is fail-open and never collects what the user disabled."""
+"""Session assembly is fail-open."""
 
 from __future__ import annotations
 
-import dataclasses
 import time
 from importlib.metadata import version
 
@@ -13,27 +12,21 @@ from stenographer.lib.diagnostics.session import create_session
 from tests.lib.diagnostics.support import AnalyticsHost as _Host
 
 
-def _configured(*, enabled: bool = True) -> Config:
-    defaults = Config.defaults()
-    return dataclasses.replace(
-        defaults, analytics=dataclasses.replace(defaults.analytics, enabled=enabled)
-    )
-
-
-def test_disabled_analytics_never_opens_a_database(tmp_path):
-    collection = create_session(_configured(enabled=False), _Host(tmp_path))
+def test_an_old_line_that_turned_the_history_off_has_no_effect(tmp_path):
+    cfg = Config.loads("[stenographer.analytics]\nenabled = false\n")
+    collection = create_session(cfg, _Host(tmp_path))
     try:
         identity = collection.start(1)
-        collection.checkpoint(identity, "secured_capture", {"capture_s": 1.0})
+        collection.finish(identity, "success")
     finally:
-        collection.close()
+        assert collection.close()
 
-    assert identity is None
-    assert list(tmp_path.iterdir()) == []
+    (record,) = Store(tmp_path / "analytics.sqlite3").records()
+    assert record["outcome"] == "success"
 
 
-def test_an_enabled_session_records_the_host_context_it_was_given(tmp_path):
-    collection = create_session(_configured(), _Host(tmp_path), pids=lambda: (4242,))
+def test_a_session_records_the_host_context_it_was_given(tmp_path):
+    collection = create_session(Config.defaults(), _Host(tmp_path), pids=lambda: (4242,))
     try:
         identity = collection.start(1)
         collection.finish(identity, "success", {"recognized_words": 4})
@@ -49,10 +42,9 @@ def test_an_enabled_session_records_the_host_context_it_was_given(tmp_path):
     assert record["context"]["runtime_version"] == version("sherpa-onnx")
 
 
-def test_an_enabled_session_samples_resources(tmp_path):
-    """Resource profiling follows Usage history; it has no setting of its own."""
+def test_a_session_samples_resources(tmp_path):
     host = _Host(tmp_path, resident_bytes=4096)
-    collection = create_session(_configured(), host, pids=lambda: (4242,))
+    collection = create_session(Config.defaults(), host, pids=lambda: (4242,))
     try:
         identity = collection.start(1)
         deadline = time.monotonic() + 5.0
@@ -69,7 +61,7 @@ def test_an_enabled_session_samples_resources(tmp_path):
 
 
 def test_a_host_that_cannot_describe_itself_degrades_instead_of_failing(tmp_path):
-    collection = create_session(_configured(), _Host(tmp_path, broken=True))
+    collection = create_session(Config.defaults(), _Host(tmp_path, broken=True))
     try:
         identity = collection.start(1)
         collection.checkpoint(identity, "secured_capture", {"capture_s": 1.0})

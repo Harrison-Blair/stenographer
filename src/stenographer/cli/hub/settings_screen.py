@@ -12,11 +12,10 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.events import Click
 from textual.widgets import Input, Static
-from textual.widgets.input import Selection
 
 from stenographer.cli.hub.checks_tab import ChecksTab
 from stenographer.cli.hub.choice_dialog import ChoiceDialog
-from stenographer.cli.hub.config_dialog import ConfigPrompt
+from stenographer.cli.hub.config_view import SETTINGS
 from stenographer.cli.hub.dialogs import QuitConfirm
 from stenographer.cli.hub.doctor_view import DOCTOR_STATE_GLYPHS
 from stenographer.cli.hub.hub_screen import HubScreen
@@ -33,24 +32,6 @@ if TYPE_CHECKING:
 
     from stenographer.cli.hub.config_view import ConfigEditor
 
-# The one settings page: six groups of dotted keys, in order.
-SETTINGS_GROUPS = (
-    (
-        "Keys",
-        ("hotkey.binding", "hotkey.cancel_binding"),
-    ),
-    (
-        "Audio",
-        ("audio.input_device", "feedback.volume", "feedback.sound_pack", "feedback.overlay"),
-    ),
-    ("Text", ("refine.vocabulary", "delivery.restore_clipboard")),
-    ("Refine", ("refine.enabled", "refine.host", "refine.model")),
-    ("Recording", ("live.echo_filter", "feedback.spectrum_floor_dbfs")),
-    ("System", ("analytics.enabled", "asr.idle_unload_seconds")),
-)
-SETTINGS_KEYS = tuple(key for _group, keys in SETTINGS_GROUPS for key in keys)
-# The first three groups fill the left column of the wide page.
-_LEFT_GROUPS = 3
 TABS = (("settings", "Settings"), ("checks", "Checks"))
 _CONFIG_ACTIONS = frozenset(
     {
@@ -60,7 +41,6 @@ _CONFIG_ACTIONS = frozenset(
         "toggle_key",
         "undo",
         "reset_key",
-        "search",
         "save",
         "discard_all",
         "escape",
@@ -70,8 +50,7 @@ _CONFIG_ACTIONS = frozenset(
 # Buttons with a key leave the tab row first when it is too narrow, in this order.
 _DROPPABLE_BUTTONS = ("#config-reset", "#config-undo")
 _ACCENT_BOLD = "bold #5fd7ff"
-_DIM = "#8b93a1"
-_DEFAULT_DEVICE = {"audio.input_device": "Default input"}
+_DEFAULT_DEVICE = "Default input"
 # Fixed slots: the unsaved count of the message line and the count beside Save.
 _UNSAVED_SLOT = 20
 _COUNT_SLOT = 10
@@ -92,7 +71,7 @@ class SettingRow(Field):
     LABEL_WIDTH = 22
 
 
-# The input of a number or text row starts at the control column: dot slot, gap, label, gap.
+# The input of a text row starts at the control column: dot slot, gap, label, gap.
 _CONTROL_WIDTH = 30
 _CONTROL_OFFSET = 2 + 1 + SettingRow.LABEL_WIDTH + 1
 
@@ -103,9 +82,10 @@ class SettingsScreen(HubScreen):
     Each config row is a ``Field``. ``●`` marks a row whose draft value
     differs from the saved file. The line under the tabs shows the unsaved
     count and one message: the newest backup, the default of the selected
-    row, or why the config refused a value. A number or text row edits in an
-    input in the row; while it has focus, letters go to it and only
-    ``escape``, ``enter``, ``tab`` and ``ctrl+s`` act.
+    row, or why the config refused a value. A text row edits in an input in
+    the row; while it has focus, letters go to it. ``escape`` drops the typed
+    value; ``enter``, ``tab``, ``up``, ``down``, ``ctrl+s``, a click on another
+    row and the quit keys ``ctrl+c`` and ``ctrl+q`` keep it first.
     """
 
     SCREEN_TITLE = "Settings"
@@ -118,9 +98,8 @@ class SettingsScreen(HubScreen):
         ("space", "toggle_key", "Toggle the setting"),
         ("u", "undo", "Undo the last change"),
         Binding("shift+d", "reset_key", "Reset the setting to its default", key_display="D"),
-        ("slash", "search", "Search setting names"),
         ("ctrl+s", "save", "Save changes"),
-        Binding("escape", "escape", "Close the input or the search", show=False),
+        Binding("escape", "escape", "Close the input", show=False),
         Binding("tab", "tab_row", "Keep the input and select the next setting", show=False),
     ]
     DEFAULT_CSS = """
@@ -148,27 +127,12 @@ class SettingsScreen(HubScreen):
         text-wrap: nowrap;
         text-overflow: ellipsis;
     }
-    SettingsScreen #config-search {
-        height: 1;
-        color: #8b93a1;
-        display: none;
-    }
     SettingsScreen #config-rule {
         height: 1;
         border-top: solid #3a4150;
     }
     SettingsScreen #config-rows {
         height: 1fr;
-    }
-    SettingsScreen .config-columns {
-        height: auto;
-    }
-    SettingsScreen .config-column {
-        width: 1fr;
-        height: auto;
-    }
-    SettingsScreen .config-column.-right {
-        margin-left: 4;
     }
     SettingsScreen .config-group {
         height: 1;
@@ -177,6 +141,9 @@ class SettingsScreen(HubScreen):
     }
     SettingsScreen .config-group.-spaced {
         margin-top: 1;
+    }
+    SettingsScreen.-narrow .config-group.-spaced {
+        margin-top: 0;
     }
     SettingsScreen #config-hint {
         height: 1;
@@ -192,9 +159,9 @@ class SettingsScreen(HubScreen):
         self.editing: str | None = None
         self.row_error: tuple[str, str] | None = None
         self._rows: dict[str, Field] = {}
-        self._row_signature: tuple[object, ...] | None = None
-        self._shown_selection: str | None = None
-        self._device_labels: dict[str, dict[str, str]] = {}
+        self._shown_editor: ConfigEditor | None = None
+        self._scrolled_to: tuple[object, ...] | None = None
+        self._device_labels: dict[str, str] = {}
 
     def compose_body(self) -> ComposeResult:
         with Vertical(id="settings-panel"):
@@ -226,7 +193,6 @@ class SettingsScreen(HubScreen):
                 yield Static("", id="config-count", markup=False)
             with Vertical(id="config-body"):
                 yield Static("", id="config-summary", markup=False)
-                yield Static("", id="config-search", markup=False)
                 yield Static("", id="config-rule")
                 yield VerticalScroll(id="config-rows")
                 yield Static(
@@ -235,21 +201,25 @@ class SettingsScreen(HubScreen):
             yield self.checks_tab
 
     def on_mount(self) -> None:
-        editor = self.app.config_editor
-        if editor.shown_keys is None:
-            editor.show_keys(SETTINGS_KEYS)
         self._sync_tab_widgets()
+
+    def on_screen_resume(self) -> None:
+        self.run_missing_checks()
+
+    def run_missing_checks(self) -> None:
+        """Run the checks when the Checks tab is selected and has no report."""
+        checks = self.checks_tab
+        if self.tab == "checks" and checks.report is None and not checks.checking:
+            checks.run_checks()
 
     def select_tab(self, tab: str) -> None:
         """Show one tab; unsaved changes stay."""
-        if not self._commit_input():
+        if not self.commit_input():
             return
         self.tab = tab
         if self.ready:
             self._sync_tab_widgets()
-        checks = self.checks_tab
-        if tab == "checks" and checks.report is None and not checks.checking:
-            checks.run_checks()
+        self.run_missing_checks()
         self.app.refresh_view()
 
     def _sync_tab_widgets(self) -> None:
@@ -284,10 +254,7 @@ class SettingsScreen(HubScreen):
     def open_setting(self, dotted_key: str) -> None:
         """Show the Settings tab with the row of a dotted key selected."""
         self.select_tab("settings")
-        editor = self.app.config_editor
-        if editor.search_term or editor.shown_keys != SETTINGS_KEYS:
-            editor.show_keys(SETTINGS_KEYS)
-        editor.select(dotted_key)
+        self.app.config_editor.select(dotted_key)
         self.app.refresh_view()
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
@@ -316,18 +283,13 @@ class SettingsScreen(HubScreen):
         if not config_tab:
             checks.refresh_view()
             return
-        if editor.shown_keys is None and not editor.read_only:
-            editor.show_keys(SETTINGS_KEYS)
-        self._sync_rows(editor, tier)
+        self._sync_rows(editor)
         summary = self.query_one("#config-summary", Static)
         summary.display = not editor.read_only
-        search = self.query_one("#config-search", Static)
-        search.display = bool(editor.search_term)
         self.query_one("#config-hint").display = tier == "wide"
         if editor.read_only:
             return
         self._fit_tab_row(tier)
-        search.update(f"search: {editor.search_term} · esc clears")
         self._update_rows(editor)
         count = editor.unsaved_change_count
         update_changed(count_slot, _count_text(count) if count else "")
@@ -367,77 +329,31 @@ class SettingsScreen(HubScreen):
             button.display = False
             needed -= button.label.cell_length + gap
 
-    def _sync_rows(self, editor: ConfigEditor, tier: str) -> None:
-        """Mount the group heads and one Field per shown key when the page changes."""
-        if editor.read_only:
-            signature: tuple[object, ...] = (id(editor), editor.error_text())
-        else:
-            signature = (id(editor), editor.visible_keys, editor.search_term, tier)
-        if signature == self._row_signature:
+    def _sync_rows(self, editor: ConfigEditor) -> None:
+        """Mount the group heads and one row per setting of a new editor."""
+        if editor is self._shown_editor:
             return
-        self._row_signature = signature
-        reopen = None
-        if self.editing is not None and self.editing in editor.visible_keys:
-            typed = self.query_one("#config-input", Input)
-            reopen = (self.editing, typed.value, typed.selection, self.row_error)
+        self._shown_editor = editor
         self._close_input()
         container = self.query_one("#config-rows", VerticalScroll)
         container.remove_children()
         self._rows = {}
-        self._shown_selection = None
+        self._scrolled_to = None
         if editor.read_only:
             container.mount(Static(editor.error_text(), id="config-message", markup=False))
             return
-        shown = set(editor.visible_keys)
-        groups = []
-        for index, (group, keys) in enumerate(SETTINGS_GROUPS):
-            rows = [key for key in keys if key in shown]
-            if not rows:
-                continue
-            head = Static(group.upper(), markup=False)
-            head.add_class("config-group", f"group-{group.lower()}")
-            widgets: list[Static] = [head]
-            for key in rows:
-                field = SettingRow(editor.label(key), "")
-                self._rows[key] = field
-                widgets.append(field)
-            groups.append((index, widgets))
-        if tier == "wide":
-            left = [group for group in groups if group[0] < _LEFT_GROUPS]
-            right = [group for group in groups if group[0] >= _LEFT_GROUPS]
-            container.mount(
-                Horizontal(
-                    Vertical(*self._spaced(left, spaced=True), classes="config-column"),
-                    Vertical(*self._spaced(right, spaced=True), classes="config-column -right"),
-                    classes="config-columns",
-                )
-            )
-        else:
-            container.mount_all(self._spaced(groups, spaced=tier == "medium"))
-        if reopen is not None:
-            self.call_after_refresh(self._reopen_input, editor, *reopen)
-
-    def _reopen_input(
-        self,
-        editor: ConfigEditor,
-        key: str,
-        text: str,
-        selection: Selection,
-        error: tuple[str, str] | None,
-    ) -> None:
-        """Put back an input that a row rebuild closed, with its text, selection and refusal."""
-        self.row_error = error
-        self.run_worker(self._open_input(editor, key, text=text, selection=selection))
-
-    @staticmethod
-    def _spaced(groups: list[tuple[int, list[Static]]], *, spaced: bool) -> list[Static]:
-        """Join groups into one list; ``spaced`` leaves an empty line above each later head."""
         widgets: list[Static] = []
-        for position, (_index, members) in enumerate(groups):
-            if spaced and position:
-                members[0].add_class("-spaced")
-            widgets.extend(members)
-        return widgets
+        group = None
+        for setting in SETTINGS:
+            if setting.group != group:
+                group = setting.group
+                head = Static(group.upper(), markup=False)
+                head.add_class("config-group", f"group-{group.lower()}")
+                head.set_class(bool(widgets), "-spaced")
+                widgets.append(head)
+            self._rows[setting.key] = SettingRow(setting.label, "")
+            widgets.append(self._rows[setting.key])
+        container.mount_all(widgets)
 
     def _update_rows(self, editor: ConfigEditor) -> None:
         selected = editor.selected_key
@@ -446,42 +362,33 @@ class SettingsScreen(HubScreen):
             field.set_value(
                 self._control(editor, key, focused), changed=editor.is_changed(key), focused=focused
             )
-        if selected != self._shown_selection and selected in self._rows:
-            self._shown_selection = selected
-            self.query_one("#config-rows", VerticalScroll).scroll_to_widget(
-                self._rows[selected], animate=False
-            )
+        # A new selection and a new size can both put the selected row out of view.
+        position = (selected, self.app.size)
+        if position != self._scrolled_to:
+            self._scrolled_to = position
+            rows = self.query_one("#config-rows", VerticalScroll)
+            self.call_after_refresh(rows.scroll_to_widget, self._rows[selected], animate=False)
 
     def _control(self, editor: ConfigEditor, key: str, focused: bool) -> Text:
         style = _ACCENT_BOLD if focused else ""
-        kind = editor.kind(key)
         value = editor.value(key)
-        if kind == "toggle":
-            return Text("(●) on" if value else "( ) off", style=style)
-        if kind == "number":
-            text = Text(str(value), style=style)
-            unit = editor.unit(key)
-            if unit:
-                text.append(f" {unit}", style=_DIM)
-            return text
-        if kind == "list":
-            terms = self._value_text(editor, key, value)
-            return Text(f"[enter] Edit list… {terms}", style=style or "#5fd7ff")
         text = self._value_text(editor, key, value)
-        if kind in {"choice", "device"}:
-            text = f"{text} ▾"
+        match editor.kind(key):
+            case "toggle":
+                text = f"(●) {text}" if value else f"( ) {text}"
+            case "list":
+                return Text(f"[enter] Edit list… {text}", style=style or "#5fd7ff")
+            case "choice" | "device":
+                text = f"{text} ▾"
         return Text(text, style=style, no_wrap=True, overflow="ellipsis")
 
     def _value_text(self, editor: ConfigEditor, key: str, value: object) -> str:
-        if editor.kind(key) == "list":
-            return f"{len(value)} {'term' if len(value) == 1 else 'terms'}"
-        if editor.kind(key) == "device":
-            if value is None:
-                return _DEFAULT_DEVICE[key]
-            return self._device_labels.get(key, {}).get(str(value), str(value))
-        if value is None:
-            return "(none)"
-        return editor.format_value(value)
+        match editor.kind(key):
+            case "list":
+                return f"{len(value)} {'term' if len(value) == 1 else 'terms'}"
+            case "device":
+                return _DEFAULT_DEVICE if value is None else self._device_labels.get(value, value)
+        return editor.text(key, value)
 
     def _config_summary(self, editor: ConfigEditor, tier: str) -> Text:
         """Return the message line: file, unsaved count slot and one message."""
@@ -503,7 +410,7 @@ class SettingsScreen(HubScreen):
             glyph = DOCTOR_STATE_GLYPHS["fail"]
             return Text(f"{glyph} {editor.label(key)} {reason}", style=StatusToken.TONES["danger"])
         key = editor.selected_key
-        if key is not None and editor.value(key) != editor.default(key):
+        if editor.value(key) != editor.default(key):
             default = self._value_text(editor, key, editor.default(key))
             return Text(f"default {default}", style=StatusToken.TONES["dim"])
         message = Text("backups ")
@@ -531,7 +438,6 @@ class SettingsScreen(HubScreen):
             ("ctrl+s", "save"),
             ("u", "undo"),
             ("D", "reset"),
-            ("/", "search"),
             ("←→", "tab"),
             ("↑↓", "row"),
         )
@@ -563,44 +469,45 @@ class SettingsScreen(HubScreen):
 
     def _move_key(self, offset: int) -> None:
         editor = self._editor()
-        if editor is not None:
+        if editor is not None and self.commit_input():
             self.row_error = None
             editor.move_key(offset)
             self.app.refresh_view()
 
     async def action_edit_key(self) -> None:
         editor = self._editor()
-        key = editor.selected_key if editor is not None else None
-        if editor is None or key is None:
+        if editor is None:
             return
-        kind = editor.kind(key)
-        if kind == "toggle":
-            self._apply(key, not editor.value(key))
-        elif kind == "choice":
-            self._open_choice(editor, key)
-        elif kind == "device":
-            self.app.run_worker(
-                self._open_devices(editor, key), group="settings-devices", exclusive=True
-            )
-        elif kind == "list":
-            self.app.push_screen(
-                VocabularyDialog(editor.value(key), editor.check_vocabulary),
-                lambda terms: terms is not None and self._apply(key, terms),
-            )
-        else:
-            await self._open_input(editor, key)
+        if self.editing is not None:
+            self.commit_input()
+            return
+        key = editor.selected_key
+        match editor.kind(key):
+            case "toggle":
+                self._apply(key, not editor.value(key))
+            case "choice":
+                self._open_choice(editor, key)
+            case "device":
+                self.app.run_worker(
+                    self._open_devices(editor, key), group="settings-devices", exclusive=True
+                )
+            case "list":
+                self.app.push_screen(
+                    VocabularyDialog(editor.value(key), editor.check_vocabulary),
+                    lambda terms: terms is not None and self._apply(key, terms),
+                )
+            case "text":
+                await self._open_input(editor, key)
 
     def action_toggle_key(self) -> None:
         editor = self._editor()
-        key = editor.selected_key if editor is not None else None
-        if key is not None and editor.kind(key) == "toggle":
-            self._apply(key, not editor.value(key))
+        if editor is not None and editor.kind(editor.selected_key) == "toggle":
+            self._apply(editor.selected_key, not editor.value(editor.selected_key))
 
     def _open_choice(self, editor: ConfigEditor, key: str) -> None:
-        values = editor.choices(key)
-        current = values.index(str(editor.value(key)))
+        values, labels = zip(*editor.choices(key), strict=True)
         self.app.push_screen(
-            ChoiceDialog(editor.label(key), values, current),
+            ChoiceDialog(editor.label(key), labels, values.index(editor.value(key))),
             lambda index: index is not None and self._apply(key, values[index]),
         )
 
@@ -609,17 +516,17 @@ class SettingsScreen(HubScreen):
         # The user may have moved on during the enumeration; a late dialog would edit a hidden row.
         if self.app.screen is not self or editor.selected_key != key:
             return
-        self._device_labels[key] = dict(devices)
-        options: list[tuple[str | None, str]] = [(None, _DEFAULT_DEVICE[key]), *devices]
+        self._device_labels = dict(devices)
+        options: list[tuple[str | None, str]] = [(None, _DEFAULT_DEVICE), *devices]
         current = editor.value(key)
-        if current is not None and str(current) not in self._device_labels[key]:
-            options.append((str(current), str(current)))
+        if current is not None and current not in self._device_labels:
+            options.append((current, current))
         values = [value for value, _label in options]
         self.app.push_screen(
             ChoiceDialog(
                 editor.label(key),
                 tuple(label for _value, label in options),
-                values.index(None if current is None else str(current)),
+                values.index(current),
             ),
             lambda index: index is not None and self._apply(key, values[index]),
         )
@@ -644,43 +551,19 @@ class SettingsScreen(HubScreen):
         """Return the words of a rejection for the ``\N{MULTIPLICATION SIGN}`` line of its row."""
         return exc.reason if isinstance(exc, ConfigError) else str(exc)
 
-    async def _open_input(
-        self,
-        editor: ConfigEditor,
-        key: str,
-        *,
-        text: str | None = None,
-        selection: Selection | None = None,
-    ) -> None:
-        field = self._rows.get(key)
-        if field is None:
-            return
-        value = editor.value(key)
-        if text is not None:
-            initial = text
-        elif value is None:
-            initial = ""
-        elif isinstance(value, tuple):
-            initial = ", ".join(map(str, value))
-        else:
-            initial = str(value)
-        input_type = "text"
-        if editor.kind(key) == "number":
-            input_type = "integer" if isinstance(editor.default(key), int) else "number"
+    async def _open_input(self, editor: ConfigEditor, key: str) -> None:
         editor_input = Input(
-            initial, type=input_type, compact=True, select_on_focus=False, id="config-input"
+            editor.value(key), compact=True, select_on_focus=False, id="config-input"
         )
         fit_input_to_row(editor_input)
-        editor_input.styles.width = max(1, min(_CONTROL_WIDTH, field.size.width - _CONTROL_OFFSET))
+        editor_input.styles.width = "1fr"
+        editor_input.styles.max_width = _CONTROL_WIDTH
         editor_input.styles.margin = (0, 0, 0, _CONTROL_OFFSET)
         self.editing = key
         self.app.refresh_view()
-        await field.mount(editor_input)
+        await self._rows[key].mount(editor_input)
         editor_input.focus()
-        if selection is None:
-            editor_input.cursor_position = len(initial)
-        else:
-            editor_input.selection = selection
+        editor_input.cursor_position = len(editor_input.value)
 
     def _close_input(self) -> None:
         self.editing = None
@@ -690,22 +573,14 @@ class SettingsScreen(HubScreen):
         if self.tab != "checks" and self.ready:
             self.set_focus(None)
 
-    def _commit_input(self) -> bool:
-        """Keep the value typed in the row input; false leaves the input open."""
+    def commit_input(self) -> bool:
+        """Keep the value typed in the row input; false leaves the input open and focused."""
         key = self.editing
-        editor = self._editor()
-        if key is None or editor is None:
+        if key is None:
             return True
-        value = self.query_one("#config-input", Input).value
-        try:
-            editor.edit(key, value)
-        except (ValueError, TypeError, ConfigError, ConfigPersistenceError) as exc:
-            reason = self._reason(exc)
-            if isinstance(exc, ValueError) and editor.kind(key) == "number":
-                reason = "enter a number"
-            self.row_error = (key, reason)
-            self.app.notify(str(exc), severity="error")
-            self.app.refresh_view()
+        editor_input = self.query_one("#config-input", Input)
+        if not self._apply(key, editor_input.value):
+            editor_input.focus()
             return False
         self._close_input()
         self.app.refresh_view()
@@ -714,19 +589,21 @@ class SettingsScreen(HubScreen):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "config-input":
             event.stop()
-            self._commit_input()
+            self.commit_input()
 
     def on_click(self, event: Click) -> None:
         field = event.widget
         if not isinstance(field, Field) or field not in self._rows.values():
             return
         editor = self._editor()
-        if editor is None or self.editing is not None:
+        if editor is None:
             return
         key = next(key for key, row in self._rows.items() if row is field)
-        if editor.selected_key == key:
+        if key == self.editing:
+            self.query_one("#config-input", Input).focus()
+        elif editor.selected_key == key:
             self.run_worker(self.action_edit_key(), group="settings-edit")
-        else:
+        elif self.commit_input():
             editor.select(key)
             self.app.refresh_view()
 
@@ -734,47 +611,35 @@ class SettingsScreen(HubScreen):
         if self.editing is not None:
             self._close_input()
             self.app.refresh_view()
-            return
-        editor = self._editor()
-        if editor is not None and editor.clear_search():
-            editor.show_keys(SETTINGS_KEYS)
-            self.app.refresh_view()
 
     def action_tab_row(self) -> None:
-        if self.editing is not None and not self._commit_input():
-            return
         self._move_key(1)
 
     def action_undo(self) -> None:
+        if self.editing is not None:
+            # The typed text is the newest edit.
+            self.action_escape()
+            return
         editor = self._editor()
         if editor is not None and editor.undo():
             self.app.refresh_view()
 
     def action_reset_key(self) -> None:
         editor = self._editor()
-        key = editor.selected_key if editor is not None else None
-        if key is not None:
-            self._apply(key, editor.default(key))
-
-    def action_search(self) -> None:
-        if self._editor() is None:
-            return
-        self.app.push_screen(ConfigPrompt("Search setting names", initial=""), self._search)
-
-    def _search(self, term: str | None) -> None:
-        editor = self._editor()
-        if editor is None or term is None:
-            return
-        if not editor.search(term):
-            self.app.notify(f"No settings match {term!r}.", severity="warning")
-            editor.show_keys(SETTINGS_KEYS)
-        self.app.refresh_view()
+        if editor is not None:
+            self._close_input()
+            self._apply(editor.selected_key, editor.default(editor.selected_key))
 
     def action_discard_all(self) -> None:
         editor = self._editor()
-        if editor is None or not editor.dirty:
+        if editor is None:
             return
         count = editor.unsaved_change_count
+        key = self.editing
+        if key is not None and not editor.is_changed(key):
+            count += self.query_one("#config-input", Input).value != editor.value(key)
+        if not count:
+            return
         self.app.push_screen(
             QuitConfirm(
                 f"Discard {count} unsaved change{'' if count == 1 else 's'}?",
@@ -787,10 +652,10 @@ class SettingsScreen(HubScreen):
     def _discard_all(self, confirmed: bool | None) -> None:
         editor = self._editor()
         if confirmed and editor is not None:
+            self._close_input()
             editor.discard()
             self.app.refresh_view()
 
     def action_save(self) -> None:
-        if self.editing is not None and not self._commit_input():
-            return
-        self.app.save_config()
+        if self.commit_input():
+            self.app.save_config()

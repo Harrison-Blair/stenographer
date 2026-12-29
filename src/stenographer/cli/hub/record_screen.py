@@ -204,10 +204,9 @@ class RecordScreen(HubScreen):
         self._rows = TranscriptRows()
 
     def compose_body(self) -> ComposeResult:
-        floor = self.app.current_config().feedback.spectrum_floor_dbfs
         self.meters = {
-            "mic": SpectrumMeter("mic", "Default input", floor_dbfs=floor, id="mic-meter"),
-            "system": SpectrumMeter("system", _SYSTEM_DEVICE, floor_dbfs=floor, id="system-meter"),
+            "mic": SpectrumMeter("mic", "Default input", id="mic-meter"),
+            "system": SpectrumMeter("system", _SYSTEM_DEVICE, id="system-meter"),
         }
         yield Static("", id="section-content", markup=False)
         with Vertical(id="record-body"):
@@ -597,9 +596,6 @@ class RecordScreen(HubScreen):
         self._metered = session
         if session is None:
             return
-        floor = self.app.current_config().feedback.spectrum_floor_dbfs
-        for meter in self.meters.values():
-            meter.model.set_floor(floor)
         self._session_devices[session.path.name] = self.mic_device()
         add_listener = getattr(session, "add_block_listener", None)
         if add_listener is not None:
@@ -697,6 +693,9 @@ class RecordScreen(HubScreen):
         app = self.app
         services = app.services
         devices = await asyncio.to_thread(services.input_devices)
+        # The user may have left or quit during the query; a late dialog would cover that screen.
+        if app.screen is not self:
+            return
         setting = app.current_config().audio.input_device
         choices: tuple[tuple[str | None, str | None], ...] = ((None, None), *devices)
         current = services.next_device

@@ -736,7 +736,7 @@ def test_library_rename_export_and_delete_by_key_and_click(tmp_path, by):
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("key", ["q", "ctrl+c"])
+@pytest.mark.parametrize("key", ["q", "ctrl+c", "ctrl+q"])
 def test_library_delete_quit_keys_do_not_confirm(tmp_path, key):
     root, sessions = _library(tmp_path)
     app = make_app(tmp_path, FakeServices(root))

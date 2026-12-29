@@ -93,9 +93,20 @@ class HubServices:
     def update_config(self, config: Config) -> None:
         """Use saved settings for new work without changing an active session."""
 
-        self._config = config
+        with self._files_lock:
+            self._config = config
+            if self._files_engine is not None:
+                self._files_engine.update_config(config)
         if self._session_jobs is not None:
             self._session_jobs.update_config(config)
+
+    def dictation_state(self) -> str | None:
+        """Return the systemd state of the dictation service, ``None`` when it is unknown."""
+        return self._platform.probe_host().service_active
+
+    def restart_dictation(self) -> tuple[bool, str]:
+        """Restart the dictation service; ``(ok, detail)`` where detail explains a failure."""
+        return self._platform.restart_service()
 
     @property
     def session_store(self) -> SessionStore:

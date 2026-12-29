@@ -81,14 +81,13 @@ class LiveSession:
     ) -> None:
         if not mic and not system:
             raise ValueError("at least one source must be enabled")
-        self._cfg = cfg
         self._platform = platform if platform is not None else current_platform()
         self._started_at = datetime.now(UTC)
         data_dir = self._platform.data_dir(os.environ, Path.home())
         self._writer = SessionWriter.open(data_dir, self._started_at)
         vad_model = vad_model_path()
         self._worker = Worker(
-            cfg.asr, transport=self._platform.asr_transport(), cpu_threads=LIVE_CPU_THREADS
+            transport=self._platform.asr_transport(), cpu_threads=LIVE_CPU_THREADS
         )
         # Removes the system audio that the microphone hears, for the transcript only.
         self._echo = EchoFilter() if echo_filter else None
@@ -260,13 +259,6 @@ class LiveSession:
     @property
     def queue_depth(self) -> int:
         return self._queue.qsize()
-
-    @property
-    def meter_floor_dbfs(self) -> float:
-        floor = self._cfg.feedback.spectrum_floor_dbfs
-        if isinstance(floor, tuple):
-            floor = floor[0]
-        return float(floor)
 
     @property
     def failed_phrase_count(self) -> int:

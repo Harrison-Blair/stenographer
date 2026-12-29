@@ -4,8 +4,10 @@
 The provider's job is to hand the core the right object, lazily. Nothing here
 opens an input device, fires a notification, plays a cue, takes the real
 runtime lock, or touches systemd: player and notifier lookups run against a tmp
-PATH, and ``restart_service()`` / ``hotkey_devices()`` are left to the smoke
-suite because they would drive systemd and /dev/input respectively.
+PATH. The hotkey listener is built and never started; the smoke suite starts it on
+real keyboards. No test here calls ``restart_service()``, and
+``tests/test_service_restart_guard.py`` checks that the unit suite cannot restart
+the service.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ def test_provider_builds_an_evdev_listener_without_touching_a_device():
         binding=frozenset({97}),
         on_binding_start=lambda: None,
         cancel=frozenset({1}),
+        on_cancel=lambda: None,
     )
     assert isinstance(listener, EvdevHotkeyListener)
     # Construction is inert: devices are detected and opened by start(), not here.

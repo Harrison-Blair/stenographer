@@ -123,7 +123,6 @@ class Daemon:
         self._refine_loads = 0
         self._refiner = build_refiner(
             cfg.refine,
-            idle_unload_seconds=cfg.asr.idle_unload_seconds,
             on_model_loading=self._on_refine_loading,
             on_model_loading_finished=self._on_refine_loading_finished,
         )
@@ -144,7 +143,7 @@ class Daemon:
     ) -> Daemon:
 
         from stenographer.lib.config.paths import resolve_config_path
-        from stenographer.lib.hotkey.binding import parse_binding
+        from stenographer.lib.hotkey.binding import CANCEL_KEY, parse_binding
         from stenographer.lib.transcribe.dictation_vad import speech_seconds
 
         plat = platform if platform is not None else current_platform()
@@ -166,7 +165,6 @@ class Daemon:
                 daemon_ref._on_model_loading_finished()
 
         worker = Worker(
-            cfg.asr,
             transport=plat.asr_transport(),
             on_model_loading=on_model_loading,
             on_model_loading_finished=on_model_loading_finished,
@@ -187,25 +185,18 @@ class Daemon:
         )
         daemon_ref = daemon
         keys = plat.keys()
-        cancel = (
-            parse_binding(cfg.hotkey.cancel_binding, keys, setting="hotkey.cancel_binding")
-            if cfg.hotkey.cancel_binding is not None
-            else frozenset()
-        )
-
         listener = plat.hotkey_listener(
             lock=threading.RLock(),
             binding=parse_binding(cfg.hotkey.binding, keys),
             on_binding_start=daemon.on_toggle_press,
-            cancel=cancel,
+            cancel=parse_binding(CANCEL_KEY, keys),
             on_cancel=daemon.on_cancel,
         )
         # Decided once: a missing reader disables the restore for the session,
         # never the daemon.
-        read = restore = None
-        if not cfg.delivery.restore_clipboard:
-            log.info(fmt_event("deliver", "clipboard_restore", state="disabled", reason="config"))
-        elif (read := plat.clipboard_reader(clipboard_backend)) is None:
+        restore = None
+        read = plat.clipboard_reader(clipboard_backend)
+        if read is None:
             log.info(
                 fmt_event("deliver", "clipboard_restore", state="disabled", reason="reader_missing")
             )
@@ -392,10 +383,9 @@ class Daemon:
     def _release_refine_model(self, deadline: float) -> None:
         """Hand the refine model's VRAM back before the process goes away.
 
-        The daemon deliberately holds the model with a long ``keep_alive`` so
-        it is resident between utterances; without this, stopping the daemon
-        leaves gigabytes tied up until Ollama's own timer expires, which on a
-        ``idle_unload_seconds = 0`` configuration is never.
+        The daemon deliberately holds the model with a ``keep_alive`` so it is
+        resident between utterances; without this, stopping the daemon leaves
+        gigabytes tied up until Ollama's own timer expires.
 
         Callers should still run this only after the pipeline thread has been
         joined, though it is a preference now rather than a correctness

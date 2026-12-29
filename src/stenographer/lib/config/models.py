@@ -9,18 +9,13 @@ from dataclasses import asdict, dataclass, fields
 
 from stenographer.lib.config.constants import (
     DEFAULT_SOUND_PACK,
-    MAX_SPECTRUM_FLOOR_DBFS,
     MAX_VOCABULARY_TERM_CHARS,
     MAX_VOCABULARY_TERMS,
-    MIN_SPECTRUM_FLOOR_DBFS,
     SOUND_PACK_PATTERN,
-    SpectrumFloor,
 )
 from stenographer.lib.config.errors import ConfigError
-from stenographer.lib.contracts.constants import SPECTRUM_BANDS
-from stenographer.lib.hotkey.binding import parse_binding
+from stenographer.lib.hotkey.binding import CANCEL_KEY, parse_binding
 from stenographer.lib.hotkey.errors import BindingError
-from stenographer.lib.hotkey.keycodes import KEY_CODES
 from stenographer.lib.platform import current_platform
 from stenographer.lib.refine.endpoints import validated_host
 from stenographer.lib.refine.prompt import DEFAULT_MODEL
@@ -28,10 +23,7 @@ from stenographer.lib.refine.prompt import DEFAULT_MODEL
 
 @dataclass(frozen=True)
 class HotkeyConfig:
-    """The dictation trigger and the cancel key."""
-
     binding: str = "KEY_RIGHTALT"
-    cancel_binding: str | None = "KEY_ESC"
 
 
 @dataclass(frozen=True)
@@ -40,15 +32,9 @@ class AudioConfig:
 
 
 @dataclass(frozen=True)
-class AsrConfig:
-    idle_unload_seconds: int = 900
-
-
-@dataclass(frozen=True)
 class FeedbackConfig:
     volume: float = 0.6
     overlay: bool = True
-    spectrum_floor_dbfs: SpectrumFloor = -45.0
     sound_pack: str = DEFAULT_SOUND_PACK
 
 
@@ -63,13 +49,6 @@ class RefineConfig:
 
 
 @dataclass(frozen=True)
-class DeliveryConfig:
-    """The clipboard around a paste: the restore of the previous item."""
-
-    restore_clipboard: bool = True
-
-
-@dataclass(frozen=True)
 class LiveConfig:
     """Live-session options.
 
@@ -81,19 +60,11 @@ class LiveConfig:
 
 
 @dataclass(frozen=True)
-class AnalyticsConfig:
-    enabled: bool = True
-
-
-@dataclass(frozen=True)
 class Config:
     hotkey: HotkeyConfig = HotkeyConfig()
     audio: AudioConfig = AudioConfig()
-    asr: AsrConfig = AsrConfig()
     feedback: FeedbackConfig = FeedbackConfig()
     refine: RefineConfig = RefineConfig()
-    analytics: AnalyticsConfig = AnalyticsConfig()
-    delivery: DeliveryConfig = DeliveryConfig()
     live: LiveConfig = LiveConfig()
 
     @classmethod
@@ -130,11 +101,8 @@ class Config:
         return cls(
             hotkey=_build_hotkey(merged["hotkey"], path),
             audio=_build_audio(merged["audio"], path),
-            asr=_build_asr(merged["asr"], path),
             feedback=_build_feedback(merged["feedback"], path),
             refine=_build_refine(merged["refine"], path),
-            analytics=_build_analytics(merged["analytics"], path),
-            delivery=_build_delivery(merged["delivery"], path),
             live=_build_live(merged["live"], path),
         )
 
@@ -180,49 +148,13 @@ class _Reader:
                 raise self._err(key, f"term {position} must be a string, got {type(item).__name__}")
         return list(value)
 
-    def _in_range(self, key: str, value: float, lo: float, hi: float) -> None:
-        if not lo <= value <= hi:
-            raise self._err(key, f"must be in [{lo}, {hi}], got {value}")
-
-    def ranged_int(self, key: str, lo: int, hi: int) -> int:
-        value = self.table.get(key)
-        if not isinstance(value, int) or isinstance(value, bool):
-            raise self._err(key, f"expected int, got {type(value).__name__}: {value!r}")
-        self._in_range(key, value, lo, hi)
-        return value
-
     def ranged_number(self, key: str, lo: float, hi: float) -> float:
         value = self.table.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise self._err(key, f"expected number, got {type(value).__name__}: {value!r}")
-        self._in_range(key, value, lo, hi)
+        if not lo <= value <= hi:
+            raise self._err(key, f"must be in [{lo}, {hi}], got {value}")
         return float(value)
-
-    def spectrum_floor(self, key: str) -> SpectrumFloor:
-        value = self.table.get(key)
-        if isinstance(value, int | float) and not isinstance(value, bool):
-            floor = float(value)
-            if MIN_SPECTRUM_FLOOR_DBFS <= floor <= MAX_SPECTRUM_FLOOR_DBFS:
-                return floor
-            raise self._err(
-                key,
-                f"must be in [{MIN_SPECTRUM_FLOOR_DBFS}, {MAX_SPECTRUM_FLOOR_DBFS}], got {value}",
-            )
-        if not isinstance(value, list) or len(value) != SPECTRUM_BANDS:
-            raise self._err(key, f"expected a number or exactly {SPECTRUM_BANDS} numbers")
-        floors: list[float] = []
-        for item in value:
-            if isinstance(item, bool) or not isinstance(item, int | float):
-                raise self._err(key, f"expected a number or exactly {SPECTRUM_BANDS} numbers")
-            floor = float(item)
-            if not MIN_SPECTRUM_FLOOR_DBFS <= floor <= MAX_SPECTRUM_FLOOR_DBFS:
-                raise self._err(
-                    key,
-                    f"each band must be in "
-                    f"[{MIN_SPECTRUM_FLOOR_DBFS}, {MAX_SPECTRUM_FLOOR_DBFS}], got {item}",
-                )
-            floors.append(floor)
-        return tuple(floors)
 
 
 def _build_hotkey(table: dict, path: pathlib.Path) -> HotkeyConfig:
@@ -230,56 +162,20 @@ def _build_hotkey(table: dict, path: pathlib.Path) -> HotkeyConfig:
     binding = r.str("binding")
     if not binding:
         raise ConfigError(path, "hotkey.binding", "must be non-empty")
-    cancel_binding = r.optional_str("cancel_binding")
     keys = current_platform().keys()
-    for name, value in (
-        ("binding", binding),
-        ("cancel_binding", cancel_binding),
-    ):
-        if value is not None:
-            try:
-                parse_binding(value, keys)
-            except BindingError as exc:
-                raise ConfigError(
-                    path, f"hotkey.{name}", str(exc).removeprefix("hotkey.binding: ")
-                ) from exc
-    _validate_binding_overlap(path, binding, cancel_binding)
-    return HotkeyConfig(binding, cancel_binding)
-
-
-def _binding_tokens(binding: str) -> frozenset[tuple[str, int | str]]:
-    tokens = []
-    for raw in binding.split("+"):
-        token = raw.strip().upper()
-        if not token:
-            continue
-        code = KEY_CODES.get(token)
-        tokens.append(("code", code) if code is not None else ("name", token.casefold()))
-    return frozenset(tokens)
-
-
-def _validate_binding_overlap(path: pathlib.Path, binding: str, cancel: str | None) -> None:
-    """Reject equal/subset chords whose edges cannot be told apart."""
-
-    if cancel is None:
-        return
-    left, right = _binding_tokens(binding), _binding_tokens(cancel)
-    if left <= right or right <= left:
-        raise ConfigError(
-            path,
-            "hotkey.cancel_binding",
-            "overlap with hotkey.binding: equal/subset chords are ambiguous",
-        )
+    try:
+        codes = parse_binding(binding, keys)
+    except BindingError as exc:
+        reason = str(exc).removeprefix("hotkey.binding: ")
+        raise ConfigError(path, "hotkey.binding", reason) from exc
+    if keys.code(CANCEL_KEY) in codes:
+        raise ConfigError(path, "hotkey.binding", "must not hold Escape: Escape is the cancel key")
+    return HotkeyConfig(binding)
 
 
 def _build_audio(table: dict, path: pathlib.Path) -> AudioConfig:
     r = _Reader(table, path, "audio")
     return AudioConfig(r.optional_str("input_device"))
-
-
-def _build_asr(table: dict, path: pathlib.Path) -> AsrConfig:
-    r = _Reader(table, path, "asr")
-    return AsrConfig(idle_unload_seconds=r.ranged_int("idle_unload_seconds", 0, 86400))
 
 
 def _build_feedback(table: dict, path: pathlib.Path) -> FeedbackConfig:
@@ -294,7 +190,6 @@ def _build_feedback(table: dict, path: pathlib.Path) -> FeedbackConfig:
     return FeedbackConfig(
         volume=r.ranged_number("volume", 0.0, 1.0),
         overlay=r.bool("overlay"),
-        spectrum_floor_dbfs=r.spectrum_floor("spectrum_floor_dbfs"),
         sound_pack=sound_pack,
     )
 
@@ -340,21 +235,9 @@ def _vocabulary(r: _Reader, path: pathlib.Path) -> tuple[str, ...]:
     return terms
 
 
-def _build_analytics(table: dict, path: pathlib.Path) -> AnalyticsConfig:
-    r = _Reader(table, path, "analytics")
-    return AnalyticsConfig(enabled=r.bool("enabled"))
-
-
 def _build_live(table: dict, path: pathlib.Path) -> LiveConfig:
     r = _Reader(table, path, "live")
     return LiveConfig(echo_filter=r.bool("echo_filter"))
-
-
-def _build_delivery(table: dict, path: pathlib.Path) -> DeliveryConfig:
-    r = _Reader(table, path, "delivery")
-    return DeliveryConfig(
-        restore_clipboard=r.bool("restore_clipboard"),
-    )
 
 
 def _merge(base: dict, overlay: dict) -> dict:

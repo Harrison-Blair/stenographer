@@ -388,7 +388,7 @@ def refine_capture(monkeypatch):
     built: list[dict] = []
     refiner = _Refiner(REFINED)
 
-    def build_refiner(section, *, idle_unload_seconds, enabled=None):
+    def build_refiner(section, *, enabled=None):
         built.append({"section": section, "enabled": enabled})
         return refiner
 

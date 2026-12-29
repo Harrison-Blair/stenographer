@@ -44,7 +44,7 @@ def _on_model(source="mic", **kwargs):
 
 
 def test_a_200_hz_tone_lifts_the_low_bands_only():
-    model = _on_model(floor_dbfs=-45.0)
+    model = _on_model()
     model.feed(_tone(200, 0.05))
 
     heights = _heights(model.rows)
@@ -54,7 +54,7 @@ def test_a_200_hz_tone_lifts_the_low_bands_only():
 
 
 def test_a_3_khz_tone_lifts_the_high_bands_only():
-    model = _on_model(floor_dbfs=-45.0)
+    model = _on_model()
     model.feed(_tone(3000, 0.05))
 
     heights = _heights(model.rows)
@@ -69,17 +69,6 @@ def test_silence_draws_no_bar():
 
     assert _heights(model.rows) == [0] * 18
     assert all(set(row) <= {" "} for row in model.rows)
-
-
-def test_the_floor_sets_which_levels_draw_a_bar():
-    quiet = _tone(200, 0.003)
-    high_floor = _on_model(floor_dbfs=-13.0)
-    low_floor = _on_model(floor_dbfs=-96.0)
-    high_floor.feed(quiet)
-    low_floor.feed(quiet)
-
-    assert max(_heights(high_floor.rows)) == 0
-    assert max(_heights(low_floor.rows)) > 0
 
 
 def test_on_state_head_scale_and_level_rows():
@@ -144,6 +133,74 @@ def test_turning_on_again_starts_from_an_empty_meter():
     assert model.level_text == "  -inf dBFS  peak   -inf"
 
 
+def test_a_quiet_source_shows_at_once_after_a_pause():
+    """The meter keeps the floor that it learned from the noise before the pause."""
+    noise = np.random.default_rng(1).standard_normal(RATE * 2).astype(np.float32) * 0.0003
+    model = _on_model()
+    for block in noise.reshape(-1, 500):
+        model.feed(block)
+    model.set_state("idle", idle_text="paused")
+    model.set_state("on")
+    model.feed(_tone(200, 0.003, seconds=0.032))
+
+    fresh = _on_model()
+    fresh.feed(_tone(200, 0.003, seconds=0.032))
+    assert max(_heights(fresh.rows)) == 0
+    assert max(_heights(model.rows)) > 0
+
+
+def test_system_sound_after_a_fade_out_matches_a_fresh_meter():
+    """System sound has no room noise, so a fade teaches its meter nothing."""
+    music = np.random.default_rng(1).standard_normal((125, 512)).astype(np.float32) * 0.05
+    fade = 10 ** (-np.linspace(0, 90, 32 * 512) / 20).reshape(32, 512).astype(np.float32)
+    model = _on_model("system")
+    for block in (*music, *(music[:32] * fade), *np.zeros((32, 512), dtype=np.float32)):
+        model.feed(block)
+
+    fresh = _on_model("system")
+    for block in music:
+        model.feed(block)
+        fresh.feed(block)
+        assert model.rows == fresh.rows
+
+
+def test_the_system_meter_starts_at_minus_45_dbfs():
+    """Also after silence, which would teach a lower floor to a microphone meter."""
+    model = _on_model("system")
+    for _ in range(20):
+        model.feed(_tone(1000, 0.0003))
+    model.feed(_tone(1000, 10 ** (-46 / 20)))
+    assert max(_heights(model.rows)) == 0
+    model.feed(_tone(1000, 10 ** (-44 / 20)))
+    assert max(_heights(model.rows)) == 1
+
+
+async def test_another_microphone_starts_the_learned_floor_again():
+    quiet = np.random.default_rng(1).standard_normal(RATE * 2).astype(np.float32) * 0.0003
+    speech = _tone(200, 0.003, seconds=0.032)
+    meter = SpectrumMeter("mic", "Default input")
+    async with MeterApp(meter).run_test(size=(60, 16)):
+        meter.set_state("on")
+        for block in quiet.reshape(-1, 500):
+            meter.feed(block)
+        meter.set_state("idle")
+        # The same microphone keeps its floor over a new recording.
+        meter.set_device("Default input")
+        meter.set_state("on")
+        meter.feed(speech)
+        assert max(_heights(meter.model.rows)) > 0
+
+        meter.set_state("idle")
+        meter.set_device("USB microphone")
+        meter.set_state("on")
+        meter.feed(speech)
+        fresh = _on_model()
+        fresh.feed(speech)
+        assert meter.model.head[0].endswith("USB microphone")
+        assert max(_heights(fresh.rows)) == 0
+        assert meter.model.rows == fresh.rows
+
+
 class MeterApp(App):
     CSS = NO_BACKGROUND_CSS
 
@@ -163,7 +220,7 @@ def _screen_text(app):
 
 
 def test_widget_draws_blocks_fed_from_another_thread():
-    meter = SpectrumMeter("mic", "Default input", floor_dbfs=-45.0)
+    meter = SpectrumMeter("mic", "Default input")
     app = MeterApp(meter)
 
     async def exercise():

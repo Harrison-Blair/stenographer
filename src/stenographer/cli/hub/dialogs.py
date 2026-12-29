@@ -14,6 +14,23 @@ from stenographer.cli.hub.widgets.button import HubButton
 from stenographer.cli.hub.widgets.focus_button import FocusButton
 
 
+class CancelingFiles(PromptScreen[None]):
+    """Cover the hub during the last step of quit: it takes no key and no click."""
+
+    CSS = (
+        PromptScreen.PROMPT_CSS
+        + """
+    #canceling-dialog { width: 64; }
+    #canceling-message { padding-bottom: 0; }
+    #canceling-buttons { display: none; }
+    """
+    )
+    _dialog_id = "canceling-dialog"
+    _message_id = "canceling-message"
+    _buttons_id = "canceling-buttons"
+    _message = "Canceling the file job..."
+
+
 class QuitConfirm(PromptScreen[bool]):
     """Ask before the hub stops work and exits."""
 
@@ -21,6 +38,7 @@ class QuitConfirm(PromptScreen[bool]):
         ("y", "confirm", "Confirm"),
         ("q", "confirm_quit", "Confirm"),
         ("ctrl+c", "confirm_quit", "Confirm"),
+        ("ctrl+q", "confirm_quit", "Confirm"),
         ("n", "cancel", "Cancel"),
         ("escape", "cancel", "Cancel"),
         Binding("question_mark", "app.help", "Help", show=False),

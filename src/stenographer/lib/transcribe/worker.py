@@ -29,7 +29,6 @@ if TYPE_CHECKING:
 
     import numpy as np
 
-    from stenographer.lib.config.models import AsrConfig
     from stenographer.lib.platform.asr_process import AsrProcess
     from stenographer.lib.platform.asr_transport import AsrTransport
 
@@ -55,22 +54,27 @@ _MODEL_LOAD_TIMEOUT_SECONDS = 120.0
 _POLL_SECONDS = 0.1
 
 
+#: A model leaves memory after this long without use: the speech model here, and the
+#: cleanup model through the ``keep_alive`` of its requests.
+IDLE_UNLOAD_SECONDS = 300
+
+
 class Worker:
     """Blocking parent-side handle. One outstanding request at a time, enforced
     structurally by holding ``_lock`` across warm-up and transcription."""
 
     def __init__(
         self,
-        cfg: AsrConfig,
         *,
         transport: AsrTransport,
         cpu_threads: int | None = None,
+        idle_seconds: float = IDLE_UNLOAD_SECONDS,
         on_model_loading: Callable[[], None] | None = None,
         on_model_loading_finished: Callable[[], None] | None = None,
     ) -> None:
         self._on_model_loading = on_model_loading
         self._on_model_loading_finished = on_model_loading_finished
-        self._idle_seconds = cfg.idle_unload_seconds
+        self._idle_seconds = idle_seconds
         self._lock = threading.RLock()
         self._transport = transport
         self._cpu_threads = cpu_threads
@@ -318,7 +322,6 @@ class Worker:
     def _restart_idle_timer(self) -> None:
         self._cancel_timer()
         if should_arm_idle_timer(
-            idle_seconds=self._idle_seconds,
             hold_active=self._model_hold.is_set(),
             shutdown_requested=self._shutdown_requested.is_set(),
             process_alive=self._process is not None and self._process.is_running(),

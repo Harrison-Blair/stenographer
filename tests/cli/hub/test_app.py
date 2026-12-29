@@ -13,7 +13,7 @@ from textual.widgets import Input, Static
 
 from stenographer.cli.hub.dialogs import QuitConfirm
 from stenographer.cli.hub.doctor_view import DoctorCheck, DoctorReport
-from tests.cli.hub.support import make_app
+from tests.cli.hub.support import _screen_text, make_app
 
 
 class FakeServices:
@@ -121,7 +121,6 @@ async def test_pilot_quit_asks_before_saving_a_recording(tmp_path):
     [
         (None, "start", "Starting recording...", "2", "library"),
         ("recording", "stop", "Saving recording...", "2", "library"),
-        ("files_running", "cancel", "Canceling the file job...", "3", "settings"),
     ],
 )
 async def test_pilot_slow_work_keeps_hub_responsive(
@@ -203,7 +202,7 @@ async def test_pilot_app_shutdown_during_lifecycle_work_does_not_fail_refresh(tm
     assert services.recording
 
 
-@pytest.mark.parametrize("confirm_key", ["ctrl+c", "q"])
+@pytest.mark.parametrize("confirm_key", ["ctrl+c", "ctrl+q", "q"])
 async def test_pilot_quit_keys_confirm_recording_prompt(confirm_key, tmp_path):
     services = FakeServices()
     services.recording = True
@@ -313,3 +312,106 @@ async def test_pilot_quit_asks_before_cancelling_a_files_job(tmp_path):
         await pilot.click("#confirm-quit")
         assert services.actions == ["cancel-files"]
         assert not services.files_running
+
+
+async def test_pilot_the_hub_takes_no_input_while_it_cancels_the_file_job(tmp_path):
+    services = FakeServices()
+    services.files_running = True
+    services.cancel_entered, services.cancel_release = threading.Event(), threading.Event()
+    app = make_app(tmp_path, services)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        x, y = app.screen.query_one("#nav-settings").region.offset
+        settings_tab = (x + 3, y)
+        await pilot.press("q")
+        await pilot.press("y")
+        try:
+            assert await asyncio.to_thread(services.cancel_entered.wait, 1)
+            await pilot.pause()
+            covering = app.screen
+            assert covering.is_modal
+            assert "Canceling the file job..." in _screen_text(app)
+            await pilot.press("3", "2", "space", "question_mark", "escape", "enter")
+            await pilot.press("q", "ctrl+c", "ctrl+q")
+            await pilot.click(offset=settings_tab)
+            await pilot.pause()
+            assert app.screen is covering
+            assert app.current_mode == "record"
+            assert services.actions == ["cancel-files"]
+        finally:
+            services.cancel_release.set()
+        for _ in range(100):
+            if not app.is_running:
+                break
+            await pilot.pause(0.02)
+        assert not app.is_running
+
+
+async def test_pilot_a_file_job_that_cannot_cancel_keeps_the_hub_open(tmp_path):
+    services = FakeServices()
+    services.files_running = True
+
+    def refuse():
+        raise OSError("the worker does not answer")
+
+    services.cancel_files = refuse
+    app = make_app(tmp_path, services)
+    async with app.run_test() as pilot:
+        await pilot.press("q")
+        await pilot.press("y")
+        for _ in range(100):
+            if app._notifications:
+                break
+            await pilot.pause(0.02)
+        await pilot.pause()
+        [notice] = app._notifications
+        assert notice.message == "Could not cancel the file job: the worker does not answer"
+        assert app.is_running
+        await pilot.press("3")
+        assert app.current_mode == "settings"
+        assert app.screen is app.settings_screen
+
+
+async def test_pilot_a_late_device_list_does_not_open_over_the_cancel_of_a_file_job(tmp_path):
+    services = FakeServices()
+    services.files_running = True
+    services.cancel_entered, services.cancel_release = threading.Event(), threading.Event()
+    listing, listed = threading.Event(), threading.Event()
+
+    def input_devices():
+        listing.set()
+        listed.wait(5)
+        return []
+
+    def refuse():
+        services.cancel_entered.set()
+        services.cancel_release.wait(5)
+        raise OSError("the worker does not answer")
+
+    services.input_devices = input_devices
+    services.next_device = services.next_device_label = None
+    services.cancel_files = refuse
+    app = make_app(tmp_path, services)
+    async with app.run_test() as pilot:
+        await pilot.press("d")
+        try:
+            assert await asyncio.to_thread(listing.wait, 1)
+            await pilot.press("q")
+            await pilot.press("y")
+            assert await asyncio.to_thread(services.cancel_entered.wait, 1)
+            await pilot.pause()
+            covering = app.screen
+            listed.set()
+            await app.workers.wait_for_complete(
+                [worker for worker in app.workers if worker.group == "device-list"]
+            )
+            await pilot.pause()
+            assert app.screen is covering
+        finally:
+            listed.set()
+            services.cancel_release.set()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert app.screen is app.record_screen
+        await pilot.press("3")
+        assert app.current_mode == "settings"

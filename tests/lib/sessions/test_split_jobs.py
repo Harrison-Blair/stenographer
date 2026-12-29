@@ -51,7 +51,7 @@ class Diarizer:
 class Worker:
     instances = 0
 
-    def __init__(self, _config, *, transport):
+    def __init__(self, *, transport):
         assert transport == "transport"
         type(self).instances += 1
         self.closed = False
@@ -362,8 +362,8 @@ def test_rediarize_stops_the_worker_it_started(rig):
     made = []
 
     class Spy(Worker):
-        def __init__(self, config, *, transport):
-            super().__init__(config, transport=transport)
+        def __init__(self, *, transport):
+            super().__init__(transport=transport)
             made.append(self)
 
     rig.jobs._worker_factory = Spy

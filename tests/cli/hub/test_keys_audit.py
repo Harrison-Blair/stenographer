@@ -37,7 +37,7 @@ from stenographer.cli.hub.widgets.button import HubButton
 from stenographer.cli.hub.widgets.focus_button import FocusButton
 from stenographer.cli.hub.widgets.help_overlay import HelpOverlay
 from stenographer.cli.hub.widgets.key_hints import KeyHints
-from tests.cli.hub.support import _config_path, make_app
+from tests.cli.hub.support import InactiveDictation, _config_path, make_app
 from tests.cli.hub.test_library import FakeServices as LibraryServices
 from tests.cli.hub.test_library import _library
 from tests.cli.hub.test_record_screen import _app as record_app
@@ -74,7 +74,7 @@ PRINTED_KEY = re.compile(r"\[([^\]]+)\]")
 TYPED_KEYS = frozenset({"slash", "space", "question_mark"})
 
 
-class SettingsServices:
+class SettingsServices(InactiveDictation):
     recording = False
     files_running = False
     session = None
@@ -195,7 +195,7 @@ async def _settings(pilot, tab: str, *steps: str) -> None:
         elif step.startswith("click:"):
             assert await pilot.click(step.removeprefix("click:"))
         elif step == "edit-config":
-            app.config_editor.edit("asr.idle_unload_seconds", "5")
+            app.config_editor.set_value("feedback.volume", 0.2)
         else:
             await pilot.press(step)
         await pilot.pause()
@@ -213,9 +213,9 @@ STATES = {
     "library-search-input": ("library", lambda p: _library_state(p, "slash"), LibraryScreen),
     "settings-page": ("settings", lambda p: _settings(p, "settings"), SettingsScreen),
     "settings-checks": ("settings", lambda p: _settings(p, "checks"), SettingsScreen),
-    "settings-number-input": (
+    "settings-text-input": (
         "settings",
-        lambda p: _settings(p, "settings", "row:Idle unload", "enter"),
+        lambda p: _settings(p, "settings", "row:Cleanup model", "enter"),
         SettingsScreen,
     ),
 }

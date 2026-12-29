@@ -133,18 +133,16 @@ default configuration directory. For example:
 ```toml
 [stenographer.hotkey]
 binding = "KEY_RIGHTALT"          # dictation key
-cancel_binding = "KEY_ESC"  # "" disables cancellation
 
 [stenographer.feedback]
 overlay = false
 sound_pack = "minimal-ui"
-
-[stenographer.delivery]
-restore_clipboard = true
 ```
 
-CLI saves preserve comments and settings they do not know about. Restart the
-service after editing it with `systemctl --user restart stenographer.service`.
+CLI saves preserve comments and settings they do not know about. A save in the hub
+restarts dictation if one of its settings changed, unless the service was stopped. After you edit the
+file by hand, or when `STENOGRAPHER_CONFIG` is set, restart it with
+`systemctl --user restart stenographer.service`.
 
 ## Dictate
 
@@ -157,13 +155,12 @@ Right Alt is the dictation key:
 - Press Escape while recording or delivering to discard the audio and
   transcript. Nothing is pasted.
 
-Otherwise the transcript is pasted at your cursor. By default, when clipboard
+Otherwise the transcript is pasted at your cursor. When clipboard
 capture and restoration are available, your previous item is restored about
-half a second later unless you copied something newer. Configure this with
-`restore_clipboard`. See [Keep your clipboard](docs/usage.md#keep-your-clipboard).
+half a second later unless you copied something newer. See
+[Keep your clipboard](docs/usage.md#keep-your-clipboard).
 Set `binding` to any `KEY_*` chord to rebind it. Binding errors identify the setting that contains the invalid chord.
-The dictation chord and the cancel chord may not be equal or subsets of one
-another.
+The chord may not contain Escape, which is the cancel key.
 
 ## Common commands
 
@@ -197,8 +194,8 @@ another.
   to delete or cancel a job; confirm with `y` or cancel with `n`. Press `n` there to transcribe a file: the dialog browses from your
   home folder, including hidden folders; search with a leading dot to find hidden audio. Folder read errors show their reason. The dialog sets Separate speakers and Refine text, and
   queues one job that shows in the list at once. Help and quit appear first in the footer. Long Settings values are cut with `…`. Settings has two tabs: one page of
-  settings in six groups, and Checks; `●` marks an unsaved change, `ctrl+s`
-  saves it with a backup, and the Vocabulary row edits the refine terms.
+  ten settings in three groups, and Checks; `●` marks an unsaved change, `ctrl+s`
+  saves it with a backup and restarts dictation if needed, and the Vocabulary row edits the refine terms.
   Checks shows fix guidance and per-check test results, groups the system checks,
   fixes and tests the selected check, and opens the Models and Defaults
   dialogs. See the [terminal hub guide](docs/hub.md) for all screens, controls,
@@ -206,7 +203,7 @@ another.
 - `stenographer doctor` — check capabilities and print fixes.
 - `stenographer devices` — list the PipeWire microphones (source name and description).
 - `stenographer sounds [PACK]` — list, preview, or select sound feedback.
-- `stenographer stats` — view, export, or delete local numeric statistics; the summary defaults to hotkey dictations (`--source all` includes file transcriptions).
+- `stenographer stats` — view, export, or delete local statistics; the summary defaults to hotkey dictations (`--source all` includes file transcriptions).
 - `stenographer transcribe FILE [--refine]` — transcribe an audio file; `--refine` cleans the text as dictation does. WAV, FLAC, OGG, and MP3 files decode directly; M4A and AAC files need the system `ffmpeg` executable, as in the hub's file import.
 - `stenographer model download [--asr] [--refine]` — fetch selected models explicitly; flags combine.
   The voice-activity and speaker models ship with the app and need no download.

@@ -4,7 +4,7 @@
 Two callers need it. Shutdown must leave the model out of video memory however
 long the last request takes — an unload that a request already in flight
 overtakes re-establishes ``keep_alive`` and pins gigabytes until Ollama's own
-timer expires, which on ``idle_unload_seconds = 0`` is never. And a user who
+timer expires. And a user who
 cancels the utterance must get the hotkey back, rather than waiting out a
 budget of up to two minutes for a reply nobody will read.
 

@@ -52,9 +52,8 @@ _FIXES = {
     "hotkey_access_ok": ("set the hotkey", "hotkey.binding"),
     "cue_player": ("choose a sound pack", "feedback.sound_pack"),
     "model_cached": ("download the model", "models"),
-    "refine_service": ("set the refine host", "refine.host"),
-    "overlay": ("overlay setting", "feedback.overlay"),
-    "clipboard_restore": ("clipboard restore setting", "delivery.restore_clipboard"),
+    "refine_service": ("set the cleanup server", "refine.host"),
+    "overlay": ("status pill setting", "feedback.overlay"),
 }
 # The button rows of the detail, and the cells a button adds to its label in each row form.
 _BUTTON_ROWS = ("#checks-detail-buttons", "#checks-report-buttons", "#checks-dialog-buttons")
@@ -548,6 +547,15 @@ class ChecksTab(Vertical):
         self.app.refresh_view()
         self.app.run_worker(self._load_report(), group="doctor", exclusive=True)
 
+    def drop_report(self) -> None:
+        """Forget the report, also that of a run in progress; the next look runs the checks."""
+        self.app.workers.cancel_group(self.app, "doctor")
+        self.report = None
+        self.checking = False
+        if self.app.current_mode == "settings":
+            self.app.settings_screen.run_missing_checks()
+        self.app.refresh_view()
+
     async def _load_report(self) -> None:
         app = self.app
         try:
@@ -699,23 +707,22 @@ class ChecksTab(Vertical):
     def _defaults_closed(self, path: pathlib.Path, confirmed: bool | None) -> None:
         log.info(fmt_event("hub", "setup_defaults_confirmed", confirmed=bool(confirmed)))
         if confirmed:
-            self.app.run_worker(self._write_defaults(path), group="setup", exclusive=True)
+            self._write_defaults(path)
 
-    async def _write_defaults(self, path: pathlib.Path) -> None:
+    def _write_defaults(self, path: pathlib.Path) -> None:
         from stenographer.lib.config.document import save_defaults
 
         app = self.app
         try:
-            result = await asyncio.to_thread(save_defaults, path)
+            # The service has the settings of the file, not those of the unsaved draft.
+            before = ConfigEditor(path).config
+            result = save_defaults(path)
         except (ConfigError, ConfigPersistenceError) as exc:
             log_failure(log, logging.ERROR, "hub: setup_defaults_failed", exc, safe=True)
             app.notify(str(exc), severity="error")
             return
         app.config_editor = ConfigEditor(path)
-        update_config = getattr(app.services, "update_config", None)
-        if update_config is not None:
-            update_config(app.current_config())
         suffix = f"; backup: {result.backup_path}" if result.backup_path is not None else ""
         log.info(fmt_event("hub", "setup_defaults_written", changed=result.changed))
-        app.notify(f"Wrote default configuration to {result.path}{suffix}")
+        app.config_saved(before, f"Wrote default configuration to {result.path}{suffix}")
         app.refresh_view()

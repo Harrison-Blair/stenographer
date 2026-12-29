@@ -77,8 +77,8 @@ class LinuxPlatform(DiagnosticsHostMixin):
         lock: threading.RLock,
         binding: frozenset[int],
         on_binding_start: Callable[[], None],
-        cancel: frozenset[int] = frozenset(),
-        on_cancel: Callable[[], None] | None = None,
+        cancel: frozenset[int],
+        on_cancel: Callable[[], None],
     ) -> HotkeyListener:
         from stenographer.lib.platform.linux.hotkey import EvdevHotkeyListener
 

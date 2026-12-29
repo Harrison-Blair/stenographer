@@ -24,13 +24,13 @@ PRESERVATION_FIXTURE = """\
 [unrelated]
 answer = 42 # unrelated inline comment
 
-[stenographer.asr]
-# thread choice comment
-cpu_threads = 3 # a removed key stays
-idle_unload_seconds = 0x384 # keep this inline comment
+[stenographer.feedback]
+# cue choice comment
+update_check = false # a removed key stays
+volume = 0.25 # keep this inline comment
 mystery = "preserve me"
 
-[stenographer.hotkey] # deliberately after ASR
+[stenographer.hotkey] # deliberately after feedback
 binding = "KEY_F8"
 """
 
@@ -43,17 +43,17 @@ def _load_document(tmp_path, content):
 
 def test_render_preserves_comments_order_and_unknown_content(tmp_path):
     source = _load_document(tmp_path, PRESERVATION_FIXTURE)
-    reviewed = replace(source.config, asr=replace(source.config.asr, idle_unload_seconds=5))
+    reviewed = replace(source.config, feedback=replace(source.config.feedback, volume=0.5))
 
     rendered = source.render(reviewed)
 
     assert "# hand-written preface" in rendered
     assert "answer = 42 # unrelated inline comment" in rendered
-    assert "# thread choice comment" in rendered
-    assert "idle_unload_seconds = 5 # keep this inline comment" in rendered
-    assert "cpu_threads = 3 # a removed key stays" in rendered
+    assert "# cue choice comment" in rendered
+    assert "volume = 0.5 # keep this inline comment" in rendered
+    assert "update_check = false # a removed key stays" in rendered
     assert 'mystery = "preserve me"' in rendered
-    assert rendered.index("[stenographer.asr]") < rendered.index("[stenographer.hotkey]")
+    assert rendered.index("[stenographer.feedback]") < rendered.index("[stenographer.hotkey]")
     assert Config.loads(rendered) == reviewed
 
 
@@ -63,9 +63,7 @@ def test_a_save_keeps_removed_setting_lines(tmp_path):
         "[stenographer.delivery]\ncopy_original = true # old setting\n"
     )
     document = _load_document(tmp_path, content)
-    reviewed = replace(
-        document.config, delivery=replace(document.config.delivery, restore_clipboard=False)
-    )
+    reviewed = replace(document.config, feedback=replace(document.config.feedback, overlay=False))
 
     document.save(reviewed)
 
@@ -77,7 +75,7 @@ def test_a_save_keeps_removed_setting_lines(tmp_path):
 
 def test_save_keeps_the_retired_update_check_key(tmp_path):
     document = _load_document(tmp_path, "[stenographer.feedback]\nupdate_check = false\n")
-    reviewed = replace(document.config, asr=replace(document.config.asr, idle_unload_seconds=5))
+    reviewed = replace(document.config, feedback=replace(document.config.feedback, volume=0.5))
 
     result = document.save(reviewed)
 
@@ -90,40 +88,34 @@ def test_render_materializes_every_known_key(tmp_path):
     rendered = _load_document(tmp_path, "").render(Config.defaults())
     root = tomlkit.parse(rendered)["stenographer"]
 
-    assert list(root["hotkey"]) == ["binding", "cancel_binding"]
-    assert list(root["audio"]) == ["input_device"]
-    assert list(root["asr"]) == ["idle_unload_seconds"]
-    assert list(root["feedback"]) == ["volume", "overlay", "spectrum_floor_dbfs", "sound_pack"]
-    assert sum(len(root[name]) for name in ("hotkey", "audio", "asr", "feedback")) == 8
+    assert {name: list(section) for name, section in root.items()} == {
+        "hotkey": ["binding"],
+        "audio": ["input_device"],
+        "feedback": ["volume", "overlay", "sound_pack"],
+        "refine": ["enabled", "host", "model", "vocabulary"],
+        "live": ["echo_filter"],
+    }
 
 
 def test_render_encodes_optional_strings_as_empty_strings(tmp_path):
     rendered = _load_document(tmp_path, "").render(Config.defaults())
-    root = tomlkit.parse(rendered)["stenographer"]
 
-    assert root["hotkey"]["cancel_binding"] == "KEY_ESC"
-    assert root["audio"]["input_device"] == ""
+    assert tomlkit.parse(rendered)["stenographer"]["audio"]["input_device"] == ""
 
 
 def test_render_round_trips_nondefault_production_config(tmp_path):
     defaults = Config.defaults()
     reviewed = replace(
         defaults,
-        hotkey=replace(
-            defaults.hotkey,
-            binding="KEY_F9",
-            cancel_binding=None,
-        ),
+        hotkey=replace(defaults.hotkey, binding="KEY_F9"),
         audio=replace(
             defaults.audio,
             input_device="USB microphone",
         ),
-        asr=replace(defaults.asr, idle_unload_seconds=0),
         feedback=replace(
             defaults.feedback,
             volume=0.25,
             overlay=False,
-            spectrum_floor_dbfs=-72.0,
             sound_pack="warm-desk",
         ),
     )
@@ -131,30 +123,13 @@ def test_render_round_trips_nondefault_production_config(tmp_path):
     rendered = _load_document(tmp_path, PRESERVATION_FIXTURE).render(reviewed)
 
     assert Config.loads(rendered) == reviewed
-    assert 'cancel_binding = ""' in rendered
-
-
-def test_render_round_trips_calibrated_spectrum_profile_as_toml_array(tmp_path):
-    source = _load_document(tmp_path, "")
-    profile = tuple(float(-80 + index) for index in range(18))
-    reviewed = replace(
-        source.config,
-        feedback=replace(source.config.feedback, spectrum_floor_dbfs=profile),
-    )
-
-    rendered = source.render(reviewed)
-
-    assert tomlkit.parse(rendered)["stenographer"]["feedback"]["spectrum_floor_dbfs"] == list(
-        profile
-    )
-    assert Config.loads(rendered) == reviewed
 
 
 def test_defaults_document_renders_the_annotated_template_verbatim(tmp_path):
     """Seen to FAIL against a writer built on ``ConfigDocument.load`` (the
     hand-written comment survived and none of the annotations appeared)."""
     path = tmp_path / "config.toml"
-    path.write_text("[stenographer.asr]\nidle_unload_seconds = 3 # mine\n", encoding="utf-8")
+    path.write_text("[stenographer.feedback]\nvolume = 0.3 # mine\n", encoding="utf-8")
 
     rendered = ConfigDocument.defaults(path).render(Config.defaults())
 
@@ -270,7 +245,7 @@ def test_the_retired_min_speech_rms_key_loads_without_effect_and_survives_a_save
     assert [r for r in caplog.records if r.levelname not in ("DEBUG", "INFO")] == []
     assert len(recwarn) == 0
 
-    reviewed = replace(document.config, asr=replace(document.config.asr, idle_unload_seconds=4))
+    reviewed = replace(document.config, feedback=replace(document.config.feedback, volume=0.5))
     document.save(reviewed)
 
     saved = path.read_text(encoding="utf-8")
@@ -293,14 +268,13 @@ def test_save_keeps_removed_whisper_keys_byte_for_byte(tmp_path):
     path = tmp_path / "config.toml"
     path.write_bytes(old_asr.encode("utf-8"))
     document = ConfigDocument.load(path)
-    reviewed = replace(document.config, asr=replace(document.config.asr, idle_unload_seconds=4))
+    reviewed = replace(document.config, feedback=replace(document.config.feedback, volume=0.5))
 
     document.save(reviewed)
 
-    expected = old_asr.replace("idle_unload_seconds = 900  ", "idle_unload_seconds = 4  ")
     saved = path.read_text(encoding="utf-8")
-    assert saved.startswith(expected)
-    assert "[stenographer.asr]" not in saved[len(expected) :]
+    assert saved.startswith(old_asr)
+    assert "[stenographer.asr]" not in saved[len(old_asr) :]
     for removed in ("hotwords", "initial_prompt", "silence_threshold"):
         assert removed not in saved
     assert Config.load(path) == reviewed
@@ -382,20 +356,6 @@ def test_save_materializes_a_config_whose_directory_does_not_exist_yet(tmp_path)
     assert result.backup_path is None
     assert Config.load(path) == Config.defaults()
     assert path.read_text(encoding="utf-8").startswith("# stenographer configuration.")
-
-
-def test_render_round_trips_delivery_settings_through_the_preservation_layer(tmp_path):
-    defaults = Config.defaults()
-    reviewed = replace(
-        defaults,
-        delivery=replace(defaults.delivery, restore_clipboard=False),
-    )
-
-    rendered = _load_document(tmp_path, PRESERVATION_FIXTURE).render(reviewed)
-
-    assert "# hand-written preface" in rendered
-    assert "restore_clipboard = false" in rendered
-    assert Config.loads(rendered) == reviewed
 
 
 def test_render_round_trips_live_settings_through_the_preservation_layer(tmp_path):

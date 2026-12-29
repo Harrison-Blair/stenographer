@@ -248,7 +248,7 @@ class FakeWorker:
     idle_unload_deadline = None
     process_ids = ()
 
-    def __init__(self, _cfg, *, transport, cpu_threads=None):
+    def __init__(self, *, transport, cpu_threads=None):
         assert transport is not None
         self.events = []
         self.calls = []
@@ -307,7 +307,6 @@ def _make_session(
     availability=(True, None),
     platform_error=None,
     start=True,
-    feedback_floor=-45.0,
     diarizer=None,
     **session_options,
 ):
@@ -326,8 +325,8 @@ def _make_session(
             return writer
 
     class WorkerFactory(FakeWorker):
-        def __init__(self, cfg, **options):
-            super().__init__(cfg, **options)
+        def __init__(self, **options):
+            super().__init__(**options)
             worker_holder["worker"] = self
 
     class SegmenterFactory(FakeSegmenter):
@@ -339,11 +338,7 @@ def _make_session(
     monkeypatch.setattr(live_session, "Worker", WorkerFactory)
     monkeypatch.setattr(live_session, "PhraseSegmenter", SegmenterFactory)
     platform = FakePlatform(system_capture, tmp_path, diarizer, platform_error)
-    cfg = SimpleNamespace(
-        asr=SimpleNamespace(),
-        audio=SimpleNamespace(input_device=None),
-        feedback=SimpleNamespace(spectrum_floor_dbfs=feedback_floor),
-    )
+    cfg = SimpleNamespace(audio=SimpleNamespace(input_device=None))
     session = live_session.LiveSession(
         cfg,
         mic=mic,
@@ -592,14 +587,6 @@ def test_toggle_off_catches_up_with_silence_and_stop_shuts_sources(monkeypatch, 
     assert not rig.recorder.running
     assert not rig.system.running
     assert rig.worker.stopped
-    assert rig.writer.closed
-
-
-def test_meter_floor_uses_the_low_frequency_profile_value(monkeypatch, tmp_path):
-    rig = _make_session(monkeypatch, tmp_path, start=False, feedback_floor=(-81.0, -65.0, -72.0))
-
-    assert rig.session.meter_floor_dbfs == -81.0
-    rig.session.stop()
     assert rig.writer.closed
 
 

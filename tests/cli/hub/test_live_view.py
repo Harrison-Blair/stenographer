@@ -28,7 +28,6 @@ class FakeSession:
         self.speakers = (("speaker-2", "Speaker 2"),)
         self.source_states = {"mic": "on", "system": "on"}
         self.levels_dbfs = {"mic": -20.0, "system": -30.0}
-        self.meter_floor_dbfs = -70.0
         self.failed_phrase_count = 1
         self.elapsed_seconds = 3.0
         self.queue_depth = 2

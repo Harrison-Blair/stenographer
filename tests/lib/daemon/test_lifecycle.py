@@ -61,14 +61,30 @@ def test_build_wires_collaborators_lazily():
         daemon.stop()
 
 
-@pytest.mark.parametrize("field", ["binding", "cancel_binding"])
-def test_build_identifies_invalid_binding_setting(field):
+def test_build_identifies_invalid_binding_setting():
     from stenographer.lib.hotkey.errors import BindingError
 
     cfg = _no_network_cfg()
-    cfg = dataclasses.replace(cfg, hotkey=dataclasses.replace(cfg.hotkey, **{field: "KEY_NOPE"}))
-    with pytest.raises(BindingError, match=rf"hotkey\.{field}: unknown key 'KEY_NOPE'"):
+    cfg = dataclasses.replace(cfg, hotkey=dataclasses.replace(cfg.hotkey, binding="KEY_NOPE"))
+    with pytest.raises(BindingError, match=r"hotkey\.binding: unknown key 'KEY_NOPE'"):
         Daemon.build(cfg, clipboard_backend="wl-copy", platform=_Platform())
+
+
+def test_escape_cancels_a_recording():
+    platform = _TrackerPlatform()
+    content = '[stenographer.hotkey]\ncancel_binding = "KEY_F12"\n'
+    cfg = _no_network_cfg(Config.loads(content))
+    daemon = Daemon.build(cfg, clipboard_backend="wl-copy", platform=platform)
+    try:
+        escape, f12, right_alt = 1, 88, 100
+        platform.listener._key_event(1, right_alt, 1)
+        platform.listener._key_event(1, f12, 1)
+        assert daemon._recording is True
+
+        platform.listener._key_event(1, escape, 1)
+        assert daemon._recording is False
+    finally:
+        daemon.stop()
 
 
 def test_only_right_alt_starts_a_recording_by_default():
@@ -1318,6 +1334,8 @@ def test_a_press_and_release_during_a_failed_captures_end_start_nothing(daemon_l
         lock=threading.RLock(),
         binding=frozenset({1}),
         on_binding_start=daemon.on_key_down,
+        cancel=frozenset({2}),
+        on_cancel=daemon.on_cancel,
     )
     tracker._held_by_device[1] = set()
     try:

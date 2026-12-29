@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Persisted display spectrum shape shared with configuration validation."""
+"""The display spectrum shape."""
 
 SPECTRUM_BANDS = 18

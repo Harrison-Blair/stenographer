@@ -618,15 +618,6 @@ def test_render_a_missing_clipboard_reader_is_a_hint_not_a_missing_capability():
     assert "MISSING" not in report
 
 
-def test_render_a_clipboard_restore_turned_off_in_config_says_so():
-    cfg = Config.defaults()
-    cfg = dataclasses.replace(
-        cfg, delivery=dataclasses.replace(cfg.delivery, restore_clipboard=False)
-    )
-    report = _render(_caps(clipboard_read_ok=False), cfg=cfg, logs=_LOGS)
-    assert "  clipboard restore: disabled" in report
-
-
 def test_log_stat_failure_is_not_reported_as_absent(tmp_path, monkeypatch):
     from pathlib import Path
 

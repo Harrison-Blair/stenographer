@@ -7,7 +7,6 @@ from itertools import pairwise
 
 import numpy as np
 
-from stenographer.lib.config.constants import MAX_SPECTRUM_FLOOR_DBFS, MIN_SPECTRUM_FLOOR_DBFS
 from stenographer.lib.contracts.constants import SPECTRUM_BANDS
 from stenographer.overlay.spectrum.band_analysis import _BandAnalysis
 
@@ -26,7 +25,27 @@ LOW_FREQUENCY_HZ = 80.0
 HIGH_FREQUENCY_HZ = 8000.0
 
 
-DEFAULT_SPECTRUM_FLOOR_DBFS = -45.0
+# The display floor starts here and never goes above it, so a loud sustained signal
+# stays visible.
+MAX_DISPLAY_FLOOR_DBFS = -45.0
+
+
+# The display floor is this far above the learned noise, because the band levels of
+# steady noise change from frame to frame.
+NOISE_HEADROOM_DB = 9.0
+
+
+# Slow enough that the pauses between words hold the floor down during speech, fast
+# enough to follow a louder room within seconds.
+NOISE_RISE_DB_PER_SECOND = 3.0
+
+
+# The noise falls to a level smoothed over this time, so one low frame does not set it.
+NOISE_SMOOTHING_SECONDS = 0.1
+
+
+# The range of 16-bit audio. A frame at or below it is not the noise of a room.
+DIGITAL_SILENCE_DBFS = -96.0
 
 
 SPECTRUM_CEILING_DBFS = -12.0
@@ -42,31 +61,6 @@ ATTACK_SECONDS = 0.0025
 
 
 RELEASE_SECONDS = 0.0225
-
-
-def _validated_floor_dbfs(floor_dbfs: object) -> float | np.ndarray:
-    if isinstance(floor_dbfs, int | float) and not isinstance(floor_dbfs, bool):
-        floor = float(floor_dbfs)
-        if math.isfinite(floor) and MIN_SPECTRUM_FLOOR_DBFS <= floor <= MAX_SPECTRUM_FLOOR_DBFS:
-            return floor
-        raise ValueError(
-            f"spectrum floor must be in [{MIN_SPECTRUM_FLOOR_DBFS}, {MAX_SPECTRUM_FLOOR_DBFS}] dBFS"
-        )
-    try:
-        floors = np.asarray(floor_dbfs, dtype=np.float64).reshape(-1)
-    except (TypeError, ValueError) as exc:
-        raise TypeError("spectrum floor must be a number or 18-band sequence") from exc
-    if floors.size != SPECTRUM_BANDS:
-        raise ValueError(f"spectrum floor profile requires {SPECTRUM_BANDS} bands")
-    if (
-        not np.all(np.isfinite(floors))
-        or np.any(floors < MIN_SPECTRUM_FLOOR_DBFS)
-        or np.any(floors > MAX_SPECTRUM_FLOOR_DBFS)
-    ):
-        raise ValueError(
-            f"spectrum floor must be in [{MIN_SPECTRUM_FLOOR_DBFS}, {MAX_SPECTRUM_FLOOR_DBFS}] dBFS"
-        )
-    return floors
 
 
 def _validate_sample_rate(sample_rate: int) -> None:
@@ -144,9 +138,8 @@ def _band_dbfs(samples: object, sample_rate: int) -> np.ndarray:
     return dbfs
 
 
-def display_levels(dbfs: object, floor_dbfs: object = DEFAULT_SPECTRUM_FLOOR_DBFS) -> np.ndarray:
-    """Map fixed scalar or per-band floors through a stable 30 dB display range."""
-    floor = _validated_floor_dbfs(floor_dbfs)
+def display_levels(dbfs: object, floor: float | np.ndarray) -> np.ndarray:
+    """Map levels above one floor, or one per band, through a stable 30 dB display range."""
     values = np.asarray(dbfs, dtype=np.float64).reshape(-1)
     if values.size != SPECTRUM_BANDS:
         raise ValueError(f"spectrum display mapping requires {SPECTRUM_BANDS} levels")

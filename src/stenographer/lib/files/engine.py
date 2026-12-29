@@ -64,7 +64,7 @@ class FilesEngine:
         self._config = config
         self._data_dir = platform.data_dir(os.environ, Path.home())
         self._decoder = platform.ffmpeg_decoder()
-        self._worker = Worker(config.asr, transport=platform.asr_transport())
+        self._worker = Worker(transport=platform.asr_transport())
         self._platform = platform
         vad_path = vad_model_path()
         self._segmenter_factory = segmenter_factory or (lambda: PhraseSegmenter("system", vad_path))
@@ -75,7 +75,7 @@ class FilesEngine:
             else SessionStore(self._data_dir / "sessions")
         )
         self._clock = clock or (lambda: datetime.now(UTC))
-        self._queue: Queue[FileJob | object] = Queue()
+        self._queue: Queue[tuple[FileJob, Config] | object] = Queue()
         self._jobs: list[FileJob] = []
         self._active: FileJob | None = None
         self._lock = threading.RLock()
@@ -108,6 +108,11 @@ class FilesEngine:
         """Return the monotonic time of the idle unload of its worker, or ``None``."""
         return self._worker.idle_unload_deadline
 
+    def update_config(self, config: Config) -> None:
+        """Use the settings for new jobs; a submitted job keeps its own."""
+        with self._lock:
+            self._config = config
+
     def submit(
         self,
         path: str | Path,
@@ -126,7 +131,7 @@ class FilesEngine:
                 raise RuntimeError("Files engine is closed")
             job = FileJob(f"file-{len(self._jobs) + 1}", options, None)
             self._jobs.append(job)
-            self._queue.put(job)
+            self._queue.put((job, self._config))
         log.info(fmt_event("files", "job_queued", job_id=job.id))
         return job
 
@@ -153,17 +158,17 @@ class FilesEngine:
             try:
                 if item is _STOP:
                     return
-                assert isinstance(item, FileJob)
+                job, config = item
                 with self._lock:
-                    self._active = item
-                self._run_one(item)
+                    self._active = job
+                self._run_one(job, config)
             finally:
                 if item is not _STOP:
                     with self._lock:
                         self._active = None
                 self._queue.task_done()
 
-    def _run_one(self, job: FileJob) -> None:
+    def _run_one(self, job: FileJob, config: Config) -> None:
         if job.cancel_requested:
             job._cancelled(())
             return
@@ -184,7 +189,7 @@ class FilesEngine:
             started_at = self._clock()
             target = self._store.revision_target(job.options.path)
             segmenter = self._segmenter_factory()
-            refiner = self._make_refiner() if job.options.refine else None
+            refiner = self._make_refiner(config) if job.options.refine else None
             segments, speaker_pass_failed = None, False
             if job.options.diarize:
                 segments, speaker_pass_failed = self._diarize(job, media)
@@ -353,16 +358,12 @@ class FilesEngine:
             diarizer.close()
         return segments, False
 
-    def _make_refiner(self) -> OllamaRefiner | None:
+    def _make_refiner(self, config: Config) -> OllamaRefiner | None:
         if self._refiner_factory is not None:
-            return self._refiner_factory(self._config)
+            return self._refiner_factory(config)
         from stenographer.lib.refine.factory import build_refiner
 
-        return build_refiner(
-            self._config.refine,
-            idle_unload_seconds=self._config.asr.idle_unload_seconds,
-            enabled=True,
-        )
+        return build_refiner(config.refine, enabled=True)
 
     def _write_revision(
         self,

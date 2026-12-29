@@ -11,12 +11,10 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from dataclasses import replace
 
 import numpy as np
 import pytest
 
-from stenographer.lib.config.models import Config
 from stenographer.lib.transcribe import worker as worker_module
 from stenographer.lib.transcribe.errors import (
     PathologicalOutputError,
@@ -84,7 +82,6 @@ def test_decode_timeout_is_four_times_actual_audio_duration():
 def test_should_arm_idle_timer_when_idle_and_unheld():
     assert (
         should_arm_idle_timer(
-            idle_seconds=60.0,
             hold_active=False,
             shutdown_requested=False,
             process_alive=True,
@@ -96,7 +93,6 @@ def test_should_arm_idle_timer_when_idle_and_unheld():
 @pytest.mark.parametrize(
     "override",
     [
-        {"idle_seconds": 0.0},
         {"hold_active": True},
         {"shutdown_requested": True},
         {"process_alive": False},
@@ -104,7 +100,6 @@ def test_should_arm_idle_timer_when_idle_and_unheld():
 )
 def test_should_arm_idle_timer_each_gate_blocks(override):
     kwargs = {
-        "idle_seconds": 60.0,
         "hold_active": False,
         "shutdown_requested": False,
         "process_alive": True,
@@ -169,9 +164,8 @@ def make_worker():
     """Build workers over a fake transport and shut each one down after the test."""
     workers: list[Worker] = []
 
-    def make(transport, *, idle_seconds: float = 0.0, **options) -> Worker:
-        cfg = replace(Config.loads("").asr, idle_unload_seconds=idle_seconds)
-        worker = Worker(cfg, transport=transport, **options)
+    def make(transport, **options) -> Worker:
+        worker = Worker(transport=transport, **options)
         workers.append(worker)
         return worker
 
@@ -628,8 +622,10 @@ def test_idle_unload_deadline_clears_after_the_idle_unload(make_worker):
     assert worker.idle_unload_deadline is None
 
 
-def test_idle_unload_deadline_is_none_without_an_idle_timeout(make_worker):
-    worker = make_worker(FakeAsrTransport(), idle_seconds=0.0)
+def test_a_worker_unloads_after_300_idle_seconds(make_worker):
+    worker = make_worker(FakeAsrTransport())
+
+    before = time.monotonic()
     worker.warmup()
-    assert worker.is_model_ready is True
-    assert worker.idle_unload_deadline is None
+    after = time.monotonic()
+    assert before + 300 <= worker.idle_unload_deadline <= after + 300

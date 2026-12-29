@@ -225,9 +225,7 @@ cannot prove fidelity.
 The daemon does not load the model when it starts. When a dictation has
 recorded for two seconds, the daemon asks Ollama whether the model is resident
 and, if it is not, loads it in the background while you speak. The model is held
-for as long as `[stenographer.asr] idle_unload_seconds`; if that is `0` —
-meaning the ASR worker never unloads — the refine model is held indefinitely
-too.
+for 300 seconds after its last use, as long as the speech model.
 
 A model can still be evicted: the idle window passes, Ollama makes room for
 something else, or the server restarts. Before each utterance is refined, the
@@ -250,11 +248,9 @@ the speech model and the cleanup model are loading at once, their borders
 take turns, one full breath each, and the border always finishes its current
 breath before it changes colour or disappears.
 
-Stopping the daemon releases the model too, even on `idle_unload_seconds = 0`
-— the one setting that otherwise holds it forever. The one gap: if the
+Stopping the daemon releases the model too. The one gap: if the
 process exits before a request already in flight returns, that release
 cannot run, and the model stays resident until Ollama's own timers reclaim
-it — or indefinitely on `idle_unload_seconds = 0`, where there is no such
-timer. An ordinary stop can hit this gap, not only a forced kill: shutdown
+it. An ordinary stop can hit this gap, not only a forced kill: shutdown
 gives the in-flight request only a bounded wait, and the process may exit
 before a slow one returns.
