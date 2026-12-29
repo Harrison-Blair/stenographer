@@ -4,8 +4,9 @@
 The provider's job is to hand the core the right object, lazily. Nothing here
 opens an input device, fires a notification, plays a cue, takes the real
 runtime lock, or touches systemd: player and notifier lookups run against a tmp
-PATH, and ``restart_service()`` / ``hotkey_devices()`` are left to the smoke
-suite because they would drive systemd and /dev/input respectively.
+PATH. No test here calls ``restart_service()`` or ``hotkey_devices()``, because
+they would drive systemd and /dev/input: the smoke suite does that for real, and
+``tests/test_service_restart_guard.py`` checks that the unit suite cannot.
 """
 
 from __future__ import annotations

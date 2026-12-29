@@ -4,7 +4,8 @@
 Every probe here is read-only: ``os.access`` on /dev/uinput, the group
 database, a Wayland/X registry look, and two ``systemctl --user`` *queries*
 (``is-enabled`` / ``is-active``). Nothing is opened, written, or restarted —
-``restart_service()`` is never called from the unit suite.
+no test here calls ``restart_service()``; ``tests/test_service_restart_guard.py``
+calls it, and the guard refuses the command.
 """
 
 from __future__ import annotations
