@@ -93,7 +93,10 @@ class HubServices:
     def update_config(self, config: Config) -> None:
         """Use saved settings for new work without changing an active session."""
 
-        self._config = config
+        with self._files_lock:
+            self._config = config
+            if self._files_engine is not None:
+                self._files_engine.update_config(config)
         if self._session_jobs is not None:
             self._session_jobs.update_config(config)
 
