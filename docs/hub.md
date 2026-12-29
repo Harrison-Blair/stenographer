@@ -25,7 +25,7 @@ a desktop notification names it and gives the command to run:
 Nothing installs by itself, and the notification shows at each start until you
 update. The request runs in the background: when it fails, for example offline,
 the hub shows no message. A run from a checkout, or a build from a clone without
-release tags, does not check.
+release tag in its history, does not check.
 
 ## Screens and keys
 
