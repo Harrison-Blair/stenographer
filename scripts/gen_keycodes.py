@@ -9,8 +9,7 @@ behind the platform boundary. This script emits the data file that
 still agrees with evdev.
 
 The file is hand-formatted here (no TOML dumper) so the output is stable: a
-``[codes]`` table of ``NAME = int`` lines sorted by name, then a ``[names]``
-table of ``"code" = "NAME"`` lines sorted numerically by code.
+``[codes]`` table of ``NAME = int`` lines sorted by name.
 
 Usage (Linux, with the dev venv, from the repo root)::
 
@@ -33,38 +32,25 @@ _HEADER = """\
 # Checked by tests/lib/platform/linux/test_keycodes_drift.py.
 #
 # [codes]: every KEY_*/BTN_* name to its Linux UAPI code (aliases included).
-# [names]: each code to its canonical name (evdev's first spelling when aliased).
 
 [codes]
 """
 
-_MIDDLE = """
-[names]
-"""
 
-
-def _tables() -> tuple[dict[str, int], dict[int, str]]:
+def _codes() -> dict[str, int]:
     import evdev
 
-    codes = {
+    return {
         name: value
         for name, value in evdev.ecodes.ecodes.items()
         if name.startswith(_PREFIXES) and isinstance(value, int)
     }
-    names: dict[int, str] = {}
-    for code, spelling in evdev.ecodes.KEY.items():
-        canonical = spelling[0] if isinstance(spelling, list | tuple) else spelling
-        if isinstance(canonical, str) and canonical.startswith(_PREFIXES):
-            names[code] = canonical
-    return codes, names
 
 
 def render() -> str:
     """The full text of the generated data file."""
-    codes, names = _tables()
-    code_lines = "".join(f"{n} = {c}\n" for n, c in sorted(codes.items()))
-    name_lines = "".join(f'"{c}" = "{n}"\n' for c, n in sorted(names.items()))
-    return _HEADER + code_lines + _MIDDLE + name_lines
+    code_lines = "".join(f"{n} = {c}\n" for n, c in sorted(_codes().items()))
+    return _HEADER + code_lines
 
 
 def main() -> None:
