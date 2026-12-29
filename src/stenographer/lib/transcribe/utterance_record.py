@@ -22,7 +22,6 @@ class UtteranceRecord:
     #: next utterance after a fast re-press.
     started_at: float = 0.0
     source: str | None = None
-    mode: str | None = None
     outcome: str | None = None
     activate_ms: float | None = None
     press_to_callback_ms: float | None = None

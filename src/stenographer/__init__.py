@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""stenographer: local, offline push-to-talk dictation."""
+"""stenographer: local, offline dictation."""
 
 from __future__ import annotations
 

@@ -13,7 +13,7 @@ from tests.cli.hub.support import _config_path, _fields, _layout_problems
 
 FAIL = "\N{MULTIPLICATION SIGN}"
 PAGE = (
-    ("KEYS", ("Dictation key", "Second dictation key", "Cancel key", "Hotkey mode")),
+    ("KEYS", ("Dictation key", "Second dictation key", "Cancel key")),
     ("AUDIO", ("Microphone", "Volume", "Sound pack", "Overlay")),
     ("TEXT", ("Vocabulary", "Restore clipboard")),
     ("REFINE", ("Refine", "Host", "Model")),
@@ -93,7 +93,7 @@ async def test_settings_leaves_a_line_between_groups_except_when_narrow(tmp_path
     async with app.run_test(size=size) as pilot:
         await _open(pilot)
         screen = app.settings_screen
-        last_key_row = next(f for f in _fields(app) if f.label == "Hotkey mode")
+        last_key_row = next(f for f in _fields(app) if f.label == "Cancel key")
         audio = screen.query_one(".group-audio")
         assert audio.virtual_region.y == last_key_row.virtual_region.bottom + gap
 

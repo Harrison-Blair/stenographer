@@ -630,7 +630,7 @@ page that edits `config.toml` in six groups:
 
 | Group | Settings |
 | --- | --- |
-| Keys | Dictation key, Second dictation key, Cancel key, Hotkey mode |
+| Keys | Dictation key, Second dictation key, Cancel key |
 | Audio | Microphone, Volume, Sound pack, Overlay |
 | Text | Vocabulary, Restore clipboard |
 | Refine | Refine, Host, Model |
@@ -650,7 +650,7 @@ marks the selected row. The controls are:
 | Toggle | `(●) on`, `( ) off` | `space` or `enter` flips it. |
 | Number | `900 s` | `enter` opens an input in the row; it refuses letters. |
 | Text | `http://127.0.0.1:11434` | `enter` opens an input in the row. |
-| Choice | `hybrid ▾` | `enter` opens the list of allowed values. |
+| Choice | `minimal-ui ▾` | `enter` opens the list of allowed values. |
 | Device | `Default input ▾` | `enter` lists the devices of the sound server. |
 | List | `[enter] Edit list… 3 terms` | `enter` opens the Vocabulary editor. |
 
@@ -707,7 +707,6 @@ its current settings.
 | --- | --- | --- |
 | Dictation key | `hotkey.binding` | The binding that starts and stops a dictation. |
 | Cancel key | `hotkey.cancel_binding` | The global cancel key of dictation. Blank disables it. |
-| Hotkey mode | `hotkey.mode` | The hotkey behavior: hold, toggle, or hybrid. |
 | Second dictation key | `hotkey.general_binding` | A second binding for the same dictation. |
 | Volume | `feedback.volume` | The playback volume of dictation feedback sounds. `0` is silent. |
 | Overlay | `feedback.overlay` | Shows the best-effort status overlay of dictation. |

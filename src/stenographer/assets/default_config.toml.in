@@ -4,7 +4,6 @@
 binding = "KEY_RIGHTCTRL"       # dictation key
 general_binding = "KEY_RIGHTALT"   # second dictation key
 cancel_binding = "KEY_ESC"     # global cancel; "" disables it
-mode = "hybrid"                # hold = push-to-talk; toggle = press/press; hybrid = tap or hold
 
 [stenographer.audio]
 input_device = ""              # PipeWire source name (stenographer devices); "" = default microphone

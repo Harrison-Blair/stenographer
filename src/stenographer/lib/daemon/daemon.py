@@ -23,7 +23,6 @@ from stenographer.lib.daemon.policy import (
     can_start,
     cancel_action,
     cancel_state,
-    hybrid_release_action,
     ignored_edge_reason,
     max_duration_applies,
     remaining_seconds,
@@ -70,16 +69,14 @@ _STOP_BUDGET_SECONDS = 30.0
 #: warm-up busy for minutes, and burning anywhere near that long here would
 #: make Ctrl-C look hung for a benefit this small.
 _REFINE_WARMUP_JOIN_SECONDS = 1.0
-#: A toggle or latched-hybrid recording ends on its own after this long.
+#: A recording ends on its own after this long.
 MAX_RECORDING_SECONDS = 600
-#: In hybrid mode, a press held this long stops the recording on release.
-HYBRID_THRESHOLD_SECONDS = 0.5
 #: The wait after a paste before the previous clipboard item is put back.
 RESTORE_DELAY_SECONDS = 0.5
 
 
 class Daemon:
-    """Holds the cross-component PTT state and runs the utterance pipeline.
+    """Holds the cross-component dictation state and runs the utterance pipeline.
 
     Built via :meth:`build`, which resolves the listener↔deliverer cycle by
     constructing the listener (whose ``wait_binding_released`` the deliverer
@@ -192,19 +189,9 @@ class Daemon:
             if cfg.hotkey.cancel_binding is not None
             else frozenset()
         )
-        log.info("hotkey: configured mode=%s", cfg.hotkey.mode)
 
         def on_binding_start(_name: str) -> None:
-            if cfg.hotkey.mode in {"toggle", "hybrid"}:
-                daemon.on_toggle_press()
-            else:
-                daemon.on_key_down()
-
-        def on_binding_stop(_name: str) -> None:
-            if cfg.hotkey.mode == "hybrid":
-                daemon.on_hybrid_release()
-            elif cfg.hotkey.mode == "hold":
-                daemon.on_key_up()
+            daemon.on_toggle_press()
 
         listener = plat.hotkey_listener(
             lock=threading.RLock(),
@@ -215,7 +202,6 @@ class Daemon:
                 ),
             },
             on_binding_start=on_binding_start,
-            on_binding_stop=on_binding_stop,
             cancel=cancel,
             on_cancel=daemon.on_cancel,
         )
@@ -467,7 +453,7 @@ class Daemon:
             self._warmup_thread = thread
 
     def on_toggle_press(self) -> None:
-        """Toggle and hybrid modes: one press starts a recording, the next press stops it."""
+        """One press starts a recording, the next press stops it."""
         with self._lock:
             action = toggle_action(
                 recording=self._recording,
@@ -481,38 +467,8 @@ class Daemon:
         elif action == "stop":
             self.on_key_up()
 
-    def on_hybrid_release(self) -> None:
-        """Hybrid mode: a tap latches the recording, a held press ends it.
-
-        The press already ran through ``on_toggle_press``; only a live
-        recording's own release decides anything, so the release that follows
-        the stopping press — or a refused one — is ignored. The max-duration
-        timer is armed here rather than at the press, for the remainder of the
-        window, because a latched recording is the only hybrid state with no
-        key held to end it; a long hold behaves exactly like ``hold`` mode.
-        """
-        with self._lock:
-            record = self._record
-            if not self._recording or record is None:
-                log.debug(fmt_event("hotkey", "hybrid_release_ignored", reason="not_recording"))
-                return
-            held = time.perf_counter() - record.started_at
-            action = hybrid_release_action(
-                held_seconds=held,
-                threshold=HYBRID_THRESHOLD_SECONDS,
-            )
-            log.debug(
-                fmt_event("hotkey", "hybrid_release", action=action, held_ms=round(held * 1000))
-            )
-            generation = self._utterance_id
-            if action != "stop":
-                self._arm_max_timer(record.started_at)
-        if action == "stop":
-            self.on_key_up(generation=generation)
-
     def _on_max_duration(self, generation: int) -> None:
-        """Timer thread: end a toggle or latched-hybrid recording exactly as a
-        second press would."""
+        """Timer thread: end a recording exactly as a second press would."""
         with self._lock:
             if not max_duration_applies(generation, self._utterance_id, self._recording):
                 log.debug(fmt_event("hotkey", "max_duration_ignored", reason="stale_or_idle"))
@@ -539,12 +495,10 @@ class Daemon:
     def _arm_max_timer(self, started_at: float) -> None:
         """Arm the cap timer for what is left of this utterance's window.
 
-        The window runs from the press in every mode, so a hybrid tap that
-        latched gets ``MAX_RECORDING_SECONDS`` minus the time it was already
-        held: this timer and the recorder's own sample cap then end the
-        recording at the same instant. Called with the state lock held; the
-        press instant is passed in rather than read off ``self._record``, which
-        is optional only in the type, never at these call sites.
+        The window runs from the press, so this timer and the recorder's own
+        sample cap end the recording at the same instant. Called with the state
+        lock held; the press instant is passed in rather than read off
+        ``self._record``, which is optional only in the type.
         """
         remaining = MAX_RECORDING_SECONDS - (time.perf_counter() - started_at)
         timer = threading.Timer(
@@ -584,7 +538,6 @@ class Daemon:
             self._record = UtteranceRecord(
                 utt=self._utterance_id,
                 started_at=started_at,
-                mode=self._cfg.hotkey.mode,
                 source="hotkey",
             )
             self._telemetry.start(self._record)
@@ -601,8 +554,7 @@ class Daemon:
                 self._fail("could not start recording")
                 return
             self._recording = True
-            if self._cfg.hotkey.mode == "toggle":
-                self._arm_max_timer(started_at)
+            self._arm_max_timer(started_at)
             self._publish_state(OverlayState.RECORDING)
             self._cue("record_start")
             self._start_model_warmup(self._utterance_id)

@@ -9,7 +9,6 @@ from dataclasses import asdict, dataclass, fields
 from itertools import combinations
 
 from stenographer.lib.config.constants import (
-    ALLOWED_HOTKEY_MODES,
     DEFAULT_SOUND_PACK,
     MAX_SPECTRUM_FLOOR_DBFS,
     MAX_VOCABULARY_TERM_CHARS,
@@ -38,7 +37,6 @@ class HotkeyConfig:
 
     binding: str = "KEY_RIGHTCTRL"
     cancel_binding: str | None = "KEY_ESC"
-    mode: str = "hybrid"
     general_binding: str = "KEY_RIGHTALT"
 
 
@@ -207,12 +205,6 @@ class _Reader:
         self._in_range(key, value, lo, hi)
         return float(value)
 
-    def choice(self, key: str, allowed: frozenset[str]) -> str:
-        value = self.str(key)
-        if value not in allowed:
-            raise self._err(key, f"must be one of {sorted(allowed)}, got {value!r}")
-        return value
-
     def spectrum_floor(self, key: str) -> SpectrumFloor:
         value = self.table.get(key)
         if isinstance(value, int | float) and not isinstance(value, bool):
@@ -266,7 +258,6 @@ def _build_hotkey(table: dict, path: pathlib.Path) -> HotkeyConfig:
     return HotkeyConfig(
         binding,
         cancel_binding,
-        r.choice("mode", ALLOWED_HOTKEY_MODES),
         general_binding,
     )
 

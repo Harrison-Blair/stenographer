@@ -20,7 +20,6 @@ def make_tracker(
     bindings: dict[str, frozenset[int]],
     *,
     on_start: Callable[[str], None] = _ignore,
-    on_stop: Callable[[str], None] = _ignore,
     cancel: frozenset[int] = frozenset(),
     on_cancel: Callable[[], None] | None = None,
     devices: tuple[int, ...] = (1,),
@@ -28,7 +27,6 @@ def make_tracker(
     tracker = ChordTracker(
         bindings=bindings,
         on_binding_start=on_start,
-        on_binding_stop=on_stop,
         lock=threading.RLock(),
         cancel=cancel,
         on_cancel=on_cancel,

@@ -37,7 +37,6 @@ def test_provider_builds_an_evdev_listener_without_touching_a_device():
         lock=threading.RLock(),
         bindings={"default": frozenset({97})},
         on_binding_start=lambda _name: None,
-        on_binding_stop=lambda _name: None,
         cancel=frozenset({1}),
     )
     assert isinstance(listener, EvdevHotkeyListener)

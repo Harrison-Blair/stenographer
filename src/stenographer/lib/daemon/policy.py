@@ -49,7 +49,7 @@ def ignored_edge_reason(recording: bool, busy: bool, stopping: bool) -> str:
 def toggle_action(
     *, recording: bool, busy: bool, stopping: bool
 ) -> Literal["start", "stop"] | None:
-    """Map a toggle- or hybrid-mode press edge to a session action. PURE.
+    """Map a press edge to a session action. PURE.
 
     A press while recording always stops — even during shutdown, so a live
     capture is never stranded. Otherwise it starts only when fully idle
@@ -60,15 +60,6 @@ def toggle_action(
     if can_start(recording, busy, stopping):
         return "start"
     return None
-
-
-def hybrid_release_action(*, held_seconds: float, threshold: float) -> Literal["stop", "latch"]:
-    """Map a hybrid-mode release to a session action. PURE.
-
-    A press held to the threshold is a hold and stops on release; anything
-    shorter is a tap, and the recording stays latched until the next press.
-    """
-    return "stop" if held_seconds >= threshold else "latch"
 
 
 def max_duration_applies(armed_generation: int, current_generation: int, recording: bool) -> bool:

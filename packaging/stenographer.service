@@ -10,7 +10,7 @@
 # doctor`); restarting will not fix it, so it is excluded from Restart=.
 
 [Unit]
-Description=Stenographer push-to-talk dictation daemon
+Description=Stenographer dictation daemon
 After=graphical-session.target pipewire.service
 PartOf=graphical-session.target
 
