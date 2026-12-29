@@ -678,18 +678,9 @@ class LiveSession:
                     return
                 self._source_seen[source] = True
                 self._watch.block(source, self._monotonic())
-                self._write_audio(source, samples)
                 rms = float(np.sqrt(np.mean(np.square(samples)))) if samples.size else 0.0
                 self._levels[source] = 20 * math.log10(rms) if rms > 0 else float("-inf")
-                if self._echo is None:
-                    self._detect(source, samples)
-                elif source == "system":
-                    self._detect("system", samples)
-                    for cleaned in self._echo.system(samples):
-                        self._detect("mic", cleaned)
-                else:
-                    for cleaned in self._echo.mic(samples):
-                        self._detect("mic", cleaned)
+                self._accept_samples(source, samples)
             for each in ("mic", "system"):
                 self._release_phrases(each)
             self._offer_block(source, samples)
@@ -697,6 +688,20 @@ class LiveSession:
             log_failure(
                 log, logging.WARNING, "live: audio_block_failed", exc, safe=True, source=source
             )
+
+    def _accept_samples(self, source: str, samples: np.ndarray) -> None:
+        """Give *samples* to the file, the echo filter, the voice detector and the
+        speaker stream of *source*."""
+        self._write_audio(source, samples)
+        if self._echo is None:
+            self._detect(source, samples)
+        elif source == "system":
+            self._detect("system", samples)
+            for cleaned in self._echo.system(samples):
+                self._detect("mic", cleaned)
+        else:
+            for cleaned in self._echo.mic(samples):
+                self._detect("mic", cleaned)
 
     def _detect(self, source: str, samples: np.ndarray) -> None:
         """Give *samples* to the voice detector and the speaker stream of *source*."""
