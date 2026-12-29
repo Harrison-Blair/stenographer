@@ -206,8 +206,8 @@ class UtterancePipeline:
         self, result: TranscriptionResult, record: UtteranceRecord | None
     ) -> tuple[str, bool]:
         """Measure readiness when the transcript is ready, before any delivery."""
-        transcript_nonempty = bool(result.text.strip())
         text = transcript_text(result)
+        transcript_nonempty = bool(text)
         apply_transcript(record, text, ready_at=time.perf_counter())
         if record is not None and not transcript_nonempty:
             record.failure = "empty"

@@ -61,7 +61,7 @@ def _spoken_clip(monkeypatch, tmp_path, text: str):
     return path
 
 
-@pytest.mark.parametrize("failure_phase", [None, "decode", "format"])
+@pytest.mark.parametrize("failure_phase", [None, "decode", "text"])
 def test_file_transcription_closes_and_summarizes_success_or_failure(
     failure_phase,
     monkeypatch,
@@ -73,13 +73,13 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
 
     path = _wav(tmp_path)
     decode_error = RuntimeError("private decode detail")
-    format_error = RuntimeError("private format detail")
+    text_error = RuntimeError("private text detail")
     close_error = RuntimeError("cleanup detail")
     instances = []
 
     class FailingText(str):
         def strip(self, *args, **kwargs):
-            raise format_error
+            raise text_error
 
     class ModelDouble:
         def __init__(self):
@@ -92,7 +92,7 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
             return TranscriptionResult(
                 text=(
                     FailingText("sensitive transcript")
-                    if failure_phase == "format"
+                    if failure_phase == "text"
                     else "sensitive transcript"
                 ),
                 duration_seconds=samples.size / SAMPLE_RATE,
@@ -112,7 +112,7 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
         if failure_phase:
             with pytest.raises(RuntimeError) as raised:
                 cmd_transcribe.__wrapped__(args, Config.defaults())
-            expected = decode_error if failure_phase == "decode" else format_error
+            expected = decode_error if failure_phase == "decode" else text_error
             assert raised.value is expected
         else:
             assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 0
@@ -133,7 +133,7 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
     assert "total_ms=" in summary
     assert "sensitive transcript" not in summary
     assert "private decode detail" not in summary
-    assert "private format detail" not in summary
+    assert "private text detail" not in summary
     assert "cleanup detail" not in summary
 
     if failure_phase:
@@ -144,7 +144,7 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
             else ("chars_out=",)
         ):
             assert absent not in summary
-        if failure_phase == "format":
+        if failure_phase == "text":
             assert "chars_raw=20" in summary
         assert capsys.readouterr().out == ""
     else:

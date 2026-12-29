@@ -26,15 +26,15 @@ yourself half a word in. Refine removes that without changing what you said:
 - Hesitation fillers and accidental repeated words go away. A deliberate
   opener — "hey", "yeah", "okay" — stays, because it is part of the message.
 - Punctuation and capitalization are fixed.
-- The result is plain running text: no lists and no paragraph breaks. Items
-  and steps you say aloud stay in their sentences, and words such as "first"
-  and "second" stay.
+- The model is asked for plain running text, with no lists and no paragraph
+  breaks: items and steps you say aloud stay in their sentences, and words such
+  as "first" and "second" stay.
 
 The prompt instructs the model not to summarize, answer or respond,
 add facts, or add line breaks, lists, headers, bold, or other markdown. It
 also instructs the model to preserve names, numbers, and quoted phrases. The
-output guard checks formatting, length, and numerals; it does not enforce
-semantic fidelity.
+output guard checks for a wrapped or empty reply, its length, and its numerals;
+it does not enforce line layout or semantic fidelity.
 
 ## Privacy
 
@@ -155,8 +155,8 @@ vocabulary = ["PipeWire", "Kubernetes", "Siobhan"]
 
 Every refine request carries the list: dictation, hub file jobs, and
 `stenographer transcribe --refine`. It adds one instruction after the built-in
-prompt and names each term. An empty list, the default, sends the same request
-as before the setting existed. The list guides how refine spells a term that the speech model already heard;
+prompt and names each term. An empty list, the default, adds no instruction.
+The list guides how refine spells a term that the speech model already heard;
 it does not change what the speech model hears.
 
 Each term is trimmed, must not be empty, must not hold a line break, and may
