@@ -626,8 +626,8 @@ async def test_quit_asks_again_about_a_file_job_from_during_its_wait(tmp_path):
         await _wait_of_quit(pilot, host)
         app.library_screen.files_submitting = 1
         host.release.set()
-        await _until(pilot, lambda: isinstance(app.screen, QuitConfirm))
-        assert "Cancel the running file job." in _screen_text(app)
+        await _until(pilot, lambda: "Cancel the running file job." in _screen_text(app))
+        assert isinstance(app.screen, QuitConfirm)
         await pilot.press("n")
         app.library_screen.files_submitting = 0
         assert app.is_running
@@ -681,8 +681,8 @@ async def _wait_of_quit_with_a_file_job(pilot, host, file_jobs):
     await _until(pilot, file_jobs.decoding.is_set)
     await _change(pilot)
     await pilot.press("ctrl+s", "q")
-    await _until(pilot, lambda: isinstance(app.screen, QuitConfirm))
-    assert "Cancel the running file job." in _screen_text(app)
+    await _until(pilot, lambda: "Cancel the running file job." in _screen_text(app))
+    assert isinstance(app.screen, QuitConfirm)
     await pilot.press("y")
     await _until(pilot, lambda: "Restarting dictation..." in _screen_text(app))
     return job
