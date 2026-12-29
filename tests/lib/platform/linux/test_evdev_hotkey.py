@@ -107,13 +107,9 @@ def _register(listener, *devices):
     listener._held_by_device = {id(device): set() for device in devices}
 
 
-def test_key_table_round_trips_canonical_names():
+def test_key_table_resolves_canonical_names():
     keys = EvdevKeyTable()
     assert keys.code("KEY_RIGHTCTRL") == evdev.ecodes.KEY_RIGHTCTRL
-    assert keys.name(evdev.ecodes.KEY_RIGHTCTRL) == "KEY_RIGHTCTRL"
-    # Aliased codes resolve to the first (canonical) evdev name.
-    assert keys.name(evdev.ecodes.KEY_MUTE) == "KEY_MIN_INTERESTING"
-    assert keys.name(0x7FFF) is None
     with pytest.raises(KeyError):
         keys.code("KEY_NOPE")
 

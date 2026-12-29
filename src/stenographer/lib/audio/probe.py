@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One microphone listing for the whole program.
 
-The capability gate, ``setup``, the hub pickers, and ``devices`` ask the same
+The capability gate, the hub pickers, and ``devices`` ask the same
 question: which microphones can record. :func:`query_devices` asks the
 platform once. The listing is advisory at every call site, so it never
 raises on the host: a failure is an empty result that carries a human-readable ``error``.

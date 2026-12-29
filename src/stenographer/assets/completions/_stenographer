@@ -11,7 +11,6 @@ _stenographer_impl() {
             'model[manage the ASR model]' \
             'doctor[probe required capabilities]' \
             'devices[list audio input devices]' \
-            'setup[interactively configure stenographer]' \
             'sounds[list, preview, or select a sound pack]' \
             'stats[report personal dictation analytics]' \
             'completion[emit a native shell completion definition]' \
@@ -27,11 +26,6 @@ _stenographer_impl() {
         stats)
             _values 'action or option' summary export delete reset --source --since --until \
                 --model --app-version --device --outcome --format --output --yes --help -h
-            ;;
-        setup)
-            _values 'option' '-h[show help]' '--help[show help]' \
-                '--quick[configure essentials only]' \
-                '--default[write the annotated default configuration]'
             ;;
         sounds)
             if [[ "${PREFIX}" == -* ]]; then

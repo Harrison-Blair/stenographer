@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from stenographer.lib.hotkey.keycodes import CODE_NAMES, KEY_CODES
+from stenographer.lib.hotkey.keycodes import KEY_CODES
 
 
 class StaticKeyTable:
@@ -11,6 +11,3 @@ class StaticKeyTable:
 
     def code(self, name: str) -> int:
         return KEY_CODES[name]
-
-    def name(self, code: int) -> str | None:
-        return CODE_NAMES.get(code)

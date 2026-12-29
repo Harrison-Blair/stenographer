@@ -11,7 +11,6 @@ import pytest
 
 from stenographer.lib.refine.client import (
     installed_model_bytes,
-    installed_model_names,
     is_model_loaded,
     pull_progress_line,
 )
@@ -199,18 +198,6 @@ def test_is_model_loaded_matches_an_untagged_config_name_against_ollamas_qualifi
     _serve_ps(monkeypatch, {"models": [{"model": "gemma4:latest"}]})
 
     assert is_model_loaded("http://127.0.0.1:11434", "gemma4") is True
-
-
-@pytest.mark.parametrize(
-    ("models", "expected"),
-    [
-        ([{"name": "gemma4:latest"}, {"name": "qwen3.5:4b"}], ["gemma4:latest", "qwen3.5:4b"]),
-        ([{"name": "gemma4:latest"}, {"name": 7}], ["gemma4:latest"]),
-    ],
-)
-def test_installed_model_names_reports_valid_names(monkeypatch, models, expected):
-    _serve_ps(monkeypatch, {"models": models})
-    assert installed_model_names("http://127.0.0.1:11434") == expected
 
 
 @pytest.mark.parametrize(

@@ -51,8 +51,7 @@ when their command runs.
 
 Commands own their prompts, terminal output, consent, and follow-up actions.
 `cli/run/` owns startup and its banner. `cli/hub/` owns the terminal hub,
-including the Record screen and its session controls. `cli/setup/` owns quick/default setup and calibration
-prompts; `cli/sounds/` owns interactive pack selection and preview.
+including the Record screen and its session controls. `cli/sounds/` owns interactive pack selection and preview.
 The model download and stats operations have their own subcommand packages.
 `cli/shared/` owns cross-command support for capability reports, terminal
 handling, and shared TUI styles.
@@ -64,7 +63,7 @@ ordering. `overlay/supervision/` owns mailbox, restart, and timeout policy;
 `overlay/helper/` owns helper execution and backend selection;
 `overlay/capabilities/` owns the optional-backend probe.
 `overlay/rendering/` owns geometry, frames, animation, and display reduction.
-`overlay/spectrum/` owns visual analysis and calibration, while the speech gate
+`overlay/spectrum/` owns visual analysis, while the speech gate
 remains in `lib/audio/`. Helper logging is isolated in `overlay/logging/`.
 
 `overlay/platform/` owns display providers, helper transport, availability

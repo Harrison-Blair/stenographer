@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import evdev
 
-from stenographer.lib.hotkey.keycodes import CODE_NAMES, KEY_CODES
+from stenographer.lib.hotkey.keycodes import KEY_CODES
 
 
 class EvdevKeyTable:
-    """``KEY_*`` names <-> codes: the running kernel's evdev first, then the
+    """``KEY_*`` names to codes: the running kernel's evdev first, then the
     core :mod:`stenographer.lib.hotkey.keycodes` table.
 
     evdev leads so a kernel newer than the generated table still resolves its
@@ -21,11 +21,3 @@ class EvdevKeyTable:
             return evdev.ecodes.ecodes[name]
         except KeyError:
             return KEY_CODES[name]
-
-    def name(self, code: int) -> str | None:
-        name = evdev.ecodes.KEY.get(code)
-        if isinstance(name, list | tuple):
-            name = name[0] if name else None
-        if isinstance(name, str):
-            return name
-        return CODE_NAMES.get(code)

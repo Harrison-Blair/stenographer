@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The interactive-terminal frame shared by ``setup`` and ``sounds``.
+"""The interactive-terminal frame of the CLI commands.
 
 Stream defaulting, the TTY gate, the config-document load ladder, save
-reporting, and the service-restart prompt live here so both commands share one
-implementation. The line-building and gate decisions are pure; the console
-itself only owns the three streams it was handed.
+reporting, and the service-restart prompt live here. The line-building and gate
+decisions are pure; the console itself only owns the three streams it was handed.
 """
 
 from __future__ import annotations
@@ -47,12 +46,7 @@ def custom_config_selected() -> bool:
     return bool(os.environ.get("STENOGRAPHER_CONFIG"))
 
 
-def load_document(
-    console: Console,
-    *,
-    interrupt_message: str,
-    blank_line_before_interrupt: bool,
-) -> ConfigDocument | int:
+def load_document(console: Console, *, interrupt_message: str) -> ConfigDocument | int:
     """Load the active configuration document, or return the exit code to report."""
 
     from stenographer.lib.config.paths import resolve_config_path
@@ -67,8 +61,6 @@ def load_document(
         console.error(str(exc))
         return 1
     except KeyboardInterrupt:
-        if blank_line_before_interrupt:
-            console.write()
         console.error(interrupt_message)
         return 130
 

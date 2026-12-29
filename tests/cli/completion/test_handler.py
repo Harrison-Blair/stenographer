@@ -76,6 +76,11 @@ def test_completion_assets_cover_every_public_parser_token(shell):
         )
 
 
+@pytest.mark.parametrize("shell", SUPPORTED_SHELLS)
+def test_completion_omits_the_removed_setup_command(shell):
+    assert "setup" not in completion_definition(shell)
+
+
 @pytest.mark.parametrize(
     ("shell", "path_marker"),
     [("bash", "compgen -f"), ("zsh", "_files"), ("fish", "-F")],

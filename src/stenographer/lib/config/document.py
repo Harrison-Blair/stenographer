@@ -130,13 +130,13 @@ class ConfigDocument:
         rendered = self.render(config).encode("utf-8")
         target = _resolve_target(self.path)
         if target != self._target:
-            raise ConfigChangedError(f"{self.path} changed while setup was running")
+            raise ConfigChangedError(f"{self.path} changed since it was loaded")
 
         current = _read_current(self.path)
         if current != self._source_bytes:
-            raise ConfigChangedError(f"{self.path} changed while setup was running")
+            raise ConfigChangedError(f"{self.path} changed since it was loaded")
         if _resolve_target(self.path) != target:
-            raise ConfigChangedError(f"{self.path} changed while setup was running")
+            raise ConfigChangedError(f"{self.path} changed since it was loaded")
         if current == rendered:
             return SaveResult(False, target)
 

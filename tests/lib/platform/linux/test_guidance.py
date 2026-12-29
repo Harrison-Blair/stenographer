@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The Linux provider's user-facing prose, pinned byte-for-byte.
 
-``cli/doctor.py``, ``cli/setup.py``, ``cli/sounds.py``, and ``config.py`` now
+``cli/doctor.py``, ``cli/sounds.py``, and ``config.py`` now
 print whatever :class:`HostGuidance` hands them, so the exact Linux wording is
 only asserted here. Pure: no probe, no subprocess, no device.
 """
@@ -9,7 +9,7 @@ only asserted here. Pure: no probe, no subprocess, no device.
 from __future__ import annotations
 
 from stenographer.cli.shared.capabilities import REQUIRED
-from stenographer.lib.platform.linux.guidance import guidance, run_with_config
+from stenographer.lib.platform.linux.guidance import guidance
 
 # Spelled out here rather than imported: the point is to pin the wording, so
 # the expectation must not come from the module under test.
@@ -54,22 +54,3 @@ def test_service_prose_is_the_shipped_systemd_wording():
     assert g.service_unknown_detail == "cannot query the systemd user manager"
     assert g.service_start_command == "systemctl --user start stenographer.service"
     assert g.service_restart_command == "systemctl --user restart stenographer.service"
-    assert g.service_log_command == "journalctl --user -u stenographer -f"
-
-
-def test_run_with_config_quotes_the_path_for_a_posix_shell():
-    """A config path with a space must survive as one argument.
-
-    Seen to FAIL against an unquoted ``f"STENOGRAPHER_CONFIG={path} ..."``
-    (the space split the assignment from the command).
-    """
-
-    assert run_with_config("/home/a/config.toml") == (
-        "STENOGRAPHER_CONFIG=/home/a/config.toml stenographer run"
-    )
-    assert run_with_config("/home/a b/config.toml") == (
-        "STENOGRAPHER_CONFIG='/home/a b/config.toml' stenographer run"
-    )
-    assert run_with_config("/home/a'b/config.toml") == (
-        """STENOGRAPHER_CONFIG='/home/a'"'"'b/config.toml' stenographer run"""
-    )

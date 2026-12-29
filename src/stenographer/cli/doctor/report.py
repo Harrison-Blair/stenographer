@@ -106,8 +106,7 @@ def _level_of(line: str) -> str:
 
 
 DEVICE_INDEX_WARNING = (
-    "is a device number from an older version; pick the microphone again "
-    "with `stenographer setup` or in the hub Settings"
+    "is a device number from an older version; pick the microphone again in the hub Settings"
 )
 
 

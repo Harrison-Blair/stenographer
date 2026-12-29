@@ -11,7 +11,7 @@ class ConfigPersistenceError(Exception):
 
 
 class ConfigChangedError(ConfigPersistenceError):
-    """The source document changed since setup loaded it."""
+    """The source document changed since it was loaded."""
 
 
 class ConfigError(Exception):
