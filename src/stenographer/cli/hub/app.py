@@ -7,16 +7,22 @@ import asyncio
 import logging
 import pathlib
 import threading
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import ClassVar
 
 from textual.app import App
 from textual.binding import Binding
+from textual.worker import Worker
 
 from stenographer.cli.hub.checks_tab import ChecksTab
 from stenographer.cli.hub.config_dialog import ConfigPrompt
 from stenographer.cli.hub.config_view import ConfigEditor
 from stenographer.cli.hub.dialogs import QuitConfirm
+from stenographer.cli.hub.dictation_restart import (
+    SAVE_GROUP,
+    DictationRestart,
+    service_settings_differ,
+)
 from stenographer.cli.hub.doctor_view import (
     DoctorReport,
     ModelEntry,
@@ -35,6 +41,7 @@ from stenographer.cli.hub.widgets.clock import Clock
 from stenographer.cli.hub.widgets.help_overlay import HelpOverlay
 from stenographer.cli.hub.widgets.top_bar import TopBar
 from stenographer.cli.shared.no_background_css import NO_BACKGROUND_CSS
+from stenographer.cli.shared.terminal import custom_config_selected
 from stenographer.lib.config.errors import ConfigError, ConfigPersistenceError
 from stenographer.lib.config.models import Config
 from stenographer.lib.logging.pipeline import fmt_event, log_failure
@@ -83,12 +90,16 @@ class HubApp(App[None]):
         copy_report: Callable[[str], None] | None = None,
         files_home: pathlib.Path | None = None,
         engine_sampler: EngineSampler | None = None,
+        restart_wait: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         super().__init__(ansi_color=True)
         self.services = services
         self.config_editor = config_editor
         self.activity_status: str | None = None
         self.engine_sampler = engine_sampler or EngineSampler(services)
+        self.dictation_restart = DictationRestart(self, restart_wait)
+        # Each config write and each restart that failed in the background.
+        self.save_failures: list[str] = []
         self._busy: dict[str, str] = {}
         self._busy_lock = threading.Lock()
         if open_log is None:
@@ -209,6 +220,8 @@ class HubApp(App[None]):
             self.record_screen.refresh_saved()
 
     def _guard_settings(self, proceed: Callable[[], None]) -> None:
+        if not self.settings_screen.commit_input():
+            return
         if self.current_mode != "settings" or not self.config_editor.dirty:
             proceed()
             return
@@ -295,6 +308,7 @@ class HubApp(App[None]):
         editor = self.config_editor
         if editor.read_only:
             return False
+        before = editor.saved
         try:
             result = editor.save()
         except (ConfigError, ConfigPersistenceError) as exc:
@@ -302,17 +316,35 @@ class HubApp(App[None]):
             self.refresh_view()
             return False
         if result.changed:
-            update_config = getattr(self.services, "update_config", None)
-            if update_config is not None:
-                update_config(editor.config)
             message = f"Saved {result.path}"
             if result.backup_path is not None:
                 message += f"; backup: {result.backup_path}"
-            self.notify(message)
+            self.config_saved(before, message)
         else:
             self.notify("Configuration is unchanged.")
         self.refresh_view()
         return True
+
+    def config_saved(self, before: Config | None, message: str) -> None:
+        """Use the saved settings in the hub and in the dictation service.
+
+        ``before`` holds the settings of the file before the write, ``None`` when it was invalid.
+        """
+        after = self.current_config()
+        update_config = getattr(self.services, "update_config", None)
+        if update_config is not None:
+            update_config(after)
+        if not service_settings_differ(before, after):
+            self.notify(message)
+        elif custom_config_selected():
+            self.notify(f"{message}. Restart dictation to use the new settings.")
+        else:
+            self.dictation_restart.request(message)
+
+    def save_failed(self, message: str) -> None:
+        """Show why a config write or a restart failed; quit then keeps the hub open."""
+        self.save_failures.append(message)
+        self.notify(message, severity="error")
 
     def _default_setup_test(self, step_id: str, config: Config) -> str:
         return test_setup_step(step_id, config, self.config_editor.path.parent)
@@ -320,7 +352,7 @@ class HubApp(App[None]):
     # Quit rules (README §4.1)
 
     def action_request_quit(self) -> None:
-        if self.activity_status is not None:
+        if self.activity_status is not None or not self.settings_screen.commit_input():
             return
         if self.config_editor.dirty:
             self._prompt_unsaved(self.action_request_quit)
@@ -336,11 +368,15 @@ class HubApp(App[None]):
             work.append(("saving", "Finish saving the stopped recordings."))
         if self.library_screen.files_running:
             work.append(("files", "Cancel the running file job."))
+        failed_before = len(getattr(self.services, "failed_stops", ()))
+        saves_failed_before = len(self.save_failures)
         if not work:
-            self.exit()
+            if self._saving_config():
+                self._start_quit(failed_before, saves_failed_before)
+            else:
+                self.exit()
             return
         names = ",".join(name for name, _line in work)
-        failed_before = len(getattr(self.services, "failed_stops", ()))
         log.info(fmt_event("hub", "quit_prompted", work=names))
         lines = "\n".join(f"· {line}" for _name, line in work)
         self.push_screen(
@@ -350,22 +386,35 @@ class HubApp(App[None]):
                 cancel="Keep recording" if recording else "Cancel",
                 quit_keys=True,
             ),
-            lambda confirmed: self._confirm_quit(names, failed_before, confirmed),
+            lambda confirmed: self._confirm_quit(
+                names, failed_before, saves_failed_before, confirmed
+            ),
         )
 
-    def _confirm_quit(self, work: str, failed_before: int, confirmed: bool | None) -> None:
+    def _confirm_quit(
+        self, work: str, failed_before: int, saves_failed_before: int, confirmed: bool | None
+    ) -> None:
         log.info(fmt_event("hub", "quit_confirmed", work=work, confirmed=bool(confirmed)))
         if confirmed:
-            self._switch("record")
-            self.run_worker(
-                self._finish_work_and_quit(failed_before), name="quit-work", group="hub-work"
-            )
+            self._start_quit(failed_before, saves_failed_before)
+
+    def _start_quit(self, failed_before: int, saves_failed_before: int) -> None:
+        self._switch("record")
+        self.run_worker(
+            self._finish_work_and_quit(failed_before, saves_failed_before),
+            name="quit-work",
+            group="hub-work",
+        )
+
+    def _saving_config(self) -> list[Worker]:
+        """Return the workers that write the config or restart the dictation service."""
+        return [worker for worker in self.workers if worker.group == SAVE_GROUP]
 
     def _show_quit_status(self, status: str) -> None:
         self.activity_status = status
         self.refresh_view()
 
-    async def _finish_work_and_quit(self, failed_before: int) -> None:
+    async def _finish_work_and_quit(self, failed_before: int, saves_failed_before: int) -> None:
         services = self.services
         if services.recording:
             self._show_quit_status("Saving recording...")
@@ -390,6 +439,14 @@ class HubApp(App[None]):
                 log_failure(log, logging.ERROR, "hub: files_cancel_failed", exc, safe=True)
                 self._quit_step_failed(f"Could not cancel the file job: {exc}")
                 return
+        # The write of the defaults starts a restart when it ends.
+        while saves := self._saving_config():
+            self._show_quit_status("Restarting dictation...")
+            await self.workers.wait_for_complete(saves)
+        # Also a failure from while the question was open or the recording saved.
+        if len(self.save_failures) > saves_failed_before:
+            self._quit_step_failed(f"{self.save_failures[-1]} Quit again to close the hub.")
+            return
         self.activity_status = None
         self.exit()
 

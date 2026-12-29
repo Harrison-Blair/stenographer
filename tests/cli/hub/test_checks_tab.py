@@ -34,13 +34,13 @@ from stenographer.lib.config.defaults import default_toml
 from stenographer.lib.config.document import ConfigDocument
 from stenographer.lib.config.models import Config
 from stenographer.lib.logging.pipeline import fmt_event, log_failure
-from tests.cli.hub.support import make_app
+from tests.cli.hub.support import InactiveDictation, make_app
 
 MARKER = "zuluprivatemarker"
 FAIL = "\N{MULTIPLICATION SIGN}"
 
 
-class FakeServices:
+class FakeServices(InactiveDictation):
     recording = False
     files_running = False
     session = None

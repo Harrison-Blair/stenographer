@@ -37,7 +37,7 @@ from stenographer.cli.hub.widgets.button import HubButton
 from stenographer.cli.hub.widgets.focus_button import FocusButton
 from stenographer.cli.hub.widgets.help_overlay import HelpOverlay
 from stenographer.cli.hub.widgets.key_hints import KeyHints
-from tests.cli.hub.support import _config_path, make_app
+from tests.cli.hub.support import InactiveDictation, _config_path, make_app
 from tests.cli.hub.test_library import FakeServices as LibraryServices
 from tests.cli.hub.test_library import _library
 from tests.cli.hub.test_record_screen import _app as record_app
@@ -74,7 +74,7 @@ PRINTED_KEY = re.compile(r"\[([^\]]+)\]")
 TYPED_KEYS = frozenset({"slash", "space", "question_mark"})
 
 
-class SettingsServices:
+class SettingsServices(InactiveDictation):
     recording = False
     files_running = False
     session = None

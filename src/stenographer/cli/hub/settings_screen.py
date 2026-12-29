@@ -204,7 +204,7 @@ class SettingsScreen(HubScreen):
 
     def select_tab(self, tab: str) -> None:
         """Show one tab; unsaved changes stay."""
-        if not self._commit_input():
+        if not self.commit_input():
             return
         self.tab = tab
         if self.ready:
@@ -562,7 +562,7 @@ class SettingsScreen(HubScreen):
         if self.tab != "checks" and self.ready:
             self.set_focus(None)
 
-    def _commit_input(self) -> bool:
+    def commit_input(self) -> bool:
         """Keep the value typed in the row input; false leaves the input open."""
         key = self.editing
         if key is None:
@@ -576,7 +576,7 @@ class SettingsScreen(HubScreen):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "config-input":
             event.stop()
-            self._commit_input()
+            self.commit_input()
 
     def on_click(self, event: Click) -> None:
         field = event.widget
@@ -598,7 +598,7 @@ class SettingsScreen(HubScreen):
             self.app.refresh_view()
 
     def action_tab_row(self) -> None:
-        if self.editing is not None and not self._commit_input():
+        if self.editing is not None and not self.commit_input():
             return
         self._move_key(1)
 
@@ -633,6 +633,6 @@ class SettingsScreen(HubScreen):
             self.app.refresh_view()
 
     def action_save(self) -> None:
-        if self.editing is not None and not self._commit_input():
+        if self.editing is not None and not self.commit_input():
             return
         self.app.save_config()

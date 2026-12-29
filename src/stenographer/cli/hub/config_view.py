@@ -70,6 +70,11 @@ class ConfigEditor:
         return self.config is None
 
     @property
+    def saved(self) -> Config | None:
+        """Return the settings of the file as this editor last read or wrote it."""
+        return self._saved
+
+    @property
     def dirty(self) -> bool:
         return self.config is not None and self.config != self._saved
 

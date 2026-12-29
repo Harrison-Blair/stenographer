@@ -16,12 +16,12 @@ from stenographer.cli.hub.widgets.field import Field
 from stenographer.lib.config.defaults import default_toml
 from stenographer.lib.config.errors import ConfigError
 from stenographer.lib.config.models import Config
-from tests.cli.hub.support import _config_path, _fields
+from tests.cli.hub.support import InactiveDictation, _config_path, _fields
 
 FAIL = "\N{MULTIPLICATION SIGN}"
 
 
-class IdleServices:
+class IdleServices(InactiveDictation):
     recording = False
     files_running = False
     session = None

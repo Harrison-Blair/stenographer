@@ -13,10 +13,10 @@ from stenographer.cli.hub.config_view import ConfigEditor
 from stenographer.cli.hub.widgets.field import Field
 from stenographer.lib.config.defaults import default_toml
 from stenographer.lib.config.models import Config
-from tests.cli.hub.support import _config_path, _fields
+from tests.cli.hub.support import InactiveDictation, _config_path, _fields
 
 
-class FakeServices:
+class FakeServices(InactiveDictation):
     recording = False
     files_running = False
 

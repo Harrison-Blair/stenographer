@@ -20,7 +20,14 @@ def _fields(app) -> list[Field]:
     return list(app.settings_screen.query("#config-rows Field").results(Field))
 
 
-class IdleServices:
+class InactiveDictation:
+    """The dictation part of the hub services: the service does not run, so no save restarts it."""
+
+    def dictation_active(self) -> bool:
+        return False
+
+
+class IdleServices(InactiveDictation):
     recording = False
     files_running = False
     session = None

@@ -14,7 +14,7 @@ from stenographer.cli.hub.choice_dialog import ChoiceDialog
 from stenographer.cli.hub.config_view import ConfigEditor
 from stenographer.lib.config.defaults import default_toml
 from stenographer.lib.config.models import Config
-from tests.cli.hub.support import _config_path, _fields, _layout_problems
+from tests.cli.hub.support import InactiveDictation, _config_path, _fields, _layout_problems
 
 FAIL = "\N{MULTIPLICATION SIGN}"
 PAGE = (
@@ -44,7 +44,7 @@ SIZES = [(150, 45), (120, 35), (100, 30), (80, 24), (60, 16)]
 SHIFTED = default_toml().replace('binding = "KEY_RIGHTALT"', 'binding = "KEY_RIGHTSHIFT"', 1)
 
 
-class IdleServices:
+class IdleServices(InactiveDictation):
     recording = False
     files_running = False
     session = None

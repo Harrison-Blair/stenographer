@@ -100,6 +100,14 @@ class HubServices:
         if self._session_jobs is not None:
             self._session_jobs.update_config(config)
 
+    def dictation_active(self) -> bool:
+        """Whether the dictation service runs."""
+        return self._platform.probe_host().service_active == "active"
+
+    def restart_dictation(self) -> tuple[bool, str]:
+        """Restart the dictation service; ``(ok, detail)`` where detail explains a failure."""
+        return self._platform.restart_service()
+
     @property
     def session_store(self) -> SessionStore:
         if self._session_store is None:
