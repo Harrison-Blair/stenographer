@@ -16,6 +16,7 @@ def build_redirect_command(url: str) -> list[str]:
     """The ``curl`` argv for one HEAD request that follows no redirect. PURE."""
     return [
         "curl",
+        "--disable",  # first: ~/.curlrc with "location" would empty the answer
         "--silent",
         "--head",
         "--max-time",

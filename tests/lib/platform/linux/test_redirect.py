@@ -25,7 +25,9 @@ def test_the_redirect_is_read_with_one_bounded_head_request(tmp_path, monkeypatc
     monkeypatch.setenv("PATH", str(tmp_path))
 
     assert LinuxPlatform().redirect_target(_URL) == "https://example.invalid/releases/tag/v1.2.3"
+    # --disable must come first: it keeps ~/.curlrc out, where "location" empties the answer.
     assert record.read_text().splitlines() == [
+        "--disable",
         "--silent",
         "--head",
         "--max-time",

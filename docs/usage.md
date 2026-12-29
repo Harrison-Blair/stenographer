@@ -250,7 +250,8 @@ refine is on, it asks the refine model for a title of each recording that it
 saves and each file job that finishes, and `g` in the Library asks for one
 session. See [titles](hub.md#titles).
 
-Each time the hub opens, it also asks GitHub for the newest release tag. The
+Each time the hub of a release build, or of a source build from a clone with
+release tags, opens, it also asks GitHub for the newest release tag. The
 request carries no text, audio, or settings, and it downloads nothing. See [new
 releases](hub.md#new-releases). The dictation daemon never makes this request.
 
