@@ -6,6 +6,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from stenographer.lib.platform.diagnostics_host_mixin import DiagnosticsHostMixin
+from stenographer.lib.platform.speaker_diarizer import THREADS
 
 if TYPE_CHECKING:
     import threading
@@ -172,10 +173,10 @@ class LinuxPlatform(DiagnosticsHostMixin):
 
         return MultiprocessingAsrTransport()
 
-    def speaker_diarizer(self) -> SpeakerDiarizer:
+    def speaker_diarizer(self, threads: int = THREADS) -> SpeakerDiarizer:
         from stenographer.lib.platform.linux.nemo_diarizer import NemoSpeakerDiarizer
 
-        return NemoSpeakerDiarizer()
+        return NemoSpeakerDiarizer(threads)
 
     def single_instance_lock(self) -> SingleInstanceLock:
         from stenographer.lib.platform.linux.lock import (

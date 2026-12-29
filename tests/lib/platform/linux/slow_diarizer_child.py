@@ -45,6 +45,13 @@ def quick_child(commands, results, threads: int) -> None:
     _serve(commands, results, 0.0)
 
 
+def threads_child(commands, results, threads: int) -> None:
+    """``quick_child`` that first writes its thread count to ``$LOG_ENV``."""
+    with open(os.environ[LOG_ENV], "w") as log:
+        log.write(str(threads))
+    _serve(commands, results, 0.0)
+
+
 def bad_ready_child(commands, results, threads: int) -> None:
     """Answer the start with a message the parent does not know."""
     results.send(("hello",))

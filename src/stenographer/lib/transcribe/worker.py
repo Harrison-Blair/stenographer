@@ -64,6 +64,7 @@ class Worker:
         cfg: AsrConfig,
         *,
         transport: AsrTransport,
+        cpu_threads: int | None = None,
         on_model_loading: Callable[[], None] | None = None,
         on_model_loading_finished: Callable[[], None] | None = None,
     ) -> None:
@@ -72,6 +73,7 @@ class Worker:
         self._idle_seconds = cfg.idle_unload_seconds
         self._lock = threading.RLock()
         self._transport = transport
+        self._cpu_threads = cpu_threads
         self._process: AsrProcess | None = None
         self._idle_timer: threading.Timer | None = None
         self._idle_deadline: float | None = None
@@ -193,7 +195,7 @@ class Worker:
             return False
         self._notify(self._on_model_loading)
         try:
-            self._process.send(("load", utterance))
+            self._process.send(("load", self._cpu_threads, utterance))
             self._wait_for_response(
                 "model_load", deadline=time.monotonic() + _MODEL_LOAD_TIMEOUT_SECONDS
             )

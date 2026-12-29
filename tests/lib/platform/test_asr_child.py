@@ -24,10 +24,8 @@ _DECODE_ERROR = "decoder said: the quick brown fox"
 
 
 class _FailingModel:
-    cpu_threads = 1
-
-    def __init__(self) -> None:
-        pass
+    def __init__(self, *, cpu_threads=None) -> None:
+        self.cpu_threads = cpu_threads
 
     def transcribe(self, samples):
         raise RuntimeError(_DECODE_ERROR)
@@ -86,12 +84,29 @@ def test_stop_ends_the_loop_without_answering_anything():
     assert requests.qsize() == 1
 
 
+@pytest.mark.parametrize("cpu_threads", [2, None])
+def test_the_child_builds_its_model_with_the_requested_thread_count(monkeypatch, cpu_threads):
+    built = []
+
+    class _RecordingModel(_FailingModel):
+        def __init__(self, **options) -> None:
+            super().__init__(**options)
+            built.append(self.cpu_threads)
+
+    monkeypatch.setattr(model_module, "Model", _RecordingModel)
+
+    responses, _records, _requests = _run_child([("load", cpu_threads, 3), ("stop",)])
+
+    assert _drain(responses) == [("model_ready",)]
+    assert built == [cpu_threads]
+
+
 @pytest.mark.usefixtures("failing_model")
 def test_a_failed_decode_is_answered_and_the_child_stays_alive():
     samples = np.zeros(16000, dtype=np.float32)
 
     responses, _records, _requests = _run_child(
-        [("load", 3), ("job", samples, 4), ("job", samples, 5), ("stop",)]
+        [("load", None, 3), ("job", samples, 4), ("job", samples, 5), ("stop",)]
     )
 
     # Both requests are answered: a failed decode must not end the child, or
@@ -108,7 +123,7 @@ def test_each_failure_is_logged_under_the_requesting_utterance():
     samples = np.zeros(16000, dtype=np.float32)
 
     _responses, records, _requests = _run_child(
-        [("load", 3), ("job", samples, 4), ("job", samples, 5), ("stop",)]
+        [("load", None, 3), ("job", samples, 4), ("job", samples, 5), ("stop",)]
     )
 
     failures = [record for record in records if "asr: job_failed" in record.getMessage()]
@@ -126,7 +141,7 @@ def test_a_decode_failure_never_renders_the_exception_message():
     # and the traceback frames may be logged.
     samples = np.zeros(16000, dtype=np.float32)
 
-    _responses, records, _requests = _run_child([("load", 3), ("job", samples, 4), ("stop",)])
+    _responses, records, _requests = _run_child([("load", None, 3), ("job", samples, 4), ("stop",)])
 
     message = next(r.getMessage() for r in records if "asr: job_failed" in r.getMessage())
     assert "error=RuntimeError" in message

@@ -41,9 +41,10 @@ from stenographer.lib.platform.errors import (
     SystemAudioCaptureError,
     UnsupportedPlatformError,
 )
-from stenographer.lib.platform.speaker_diarizer import SpeakerSegment
+from stenographer.lib.platform.speaker_diarizer import LIVE_THREADS, SpeakerSegment
 from stenographer.lib.sessions import SessionStore
 from stenographer.lib.transcribe.bark_download import MODEL_DIRNAME
+from stenographer.lib.transcribe.decode import LIVE_CPU_THREADS
 from stenographer.lib.transcribe.results import TranscriptionResult
 from stenographer.lib.transcribe.worker import Worker
 
@@ -86,10 +87,12 @@ class LiveSession:
         data_dir = self._platform.data_dir(os.environ, Path.home())
         self._writer = SessionWriter.open(data_dir, self._started_at)
         vad_model = vad_model_path()
-        self._worker = Worker(cfg.asr, transport=self._platform.asr_transport())
+        self._worker = Worker(
+            cfg.asr, transport=self._platform.asr_transport(), cpu_threads=LIVE_CPU_THREADS
+        )
         # Removes the system audio that the microphone hears, for the transcript only.
         self._echo = EchoFilter() if echo_filter else None
-        self._diarizer = self._platform.speaker_diarizer()
+        self._diarizer = self._platform.speaker_diarizer(threads=LIVE_THREADS)
         self._speaker_issue = self._diarizer.unavailable_reason()
         if self._speaker_issue is not None:
             log.warning(fmt_event("live", "speakers_unavailable", reason=self._speaker_issue))

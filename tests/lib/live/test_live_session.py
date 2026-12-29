@@ -14,13 +14,15 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from stenographer.lib.config.models import Config
 from stenographer.lib.live.phrase_segmenter import Phrase
 from stenographer.lib.live.session_writer import SessionWriter
 from stenographer.lib.platform.errors import SpeakerDiarizerError
-from stenographer.lib.platform.speaker_diarizer import LivePoll, SpeakerSegment
+from stenographer.lib.platform.speaker_diarizer import THREADS, LivePoll, SpeakerSegment
 from stenographer.lib.sessions import SessionStore
 from stenographer.lib.transcribe.results import SegmentInfo, TranscriptionResult
 from tests.lib.platform.support import NullProcessCounters
+from tests.lib.transcribe.support import FakeAsrTransport
 
 RATE = 16000
 # One speaker for the whole stream, unless a test says otherwise.
@@ -187,6 +189,8 @@ class FakePlatform:
         self._data_path = data_path
         self._diarizer = diarizer
         self._platform_error = platform_error
+        self.transport = FakeAsrTransport()
+        self.diarizer_threads = []
 
     def data_dir(self, _env, _home):
         return self._data_path
@@ -200,9 +204,10 @@ class FakePlatform:
         return self._system_capture
 
     def asr_transport(self):
-        return object()
+        return self.transport
 
-    def speaker_diarizer(self):
+    def speaker_diarizer(self, threads=THREADS):
+        self.diarizer_threads.append(threads)
         return self._diarizer
 
     def process_counters(self):
@@ -243,7 +248,7 @@ class FakeWorker:
     idle_unload_deadline = None
     process_ids = ()
 
-    def __init__(self, _cfg, *, transport):
+    def __init__(self, _cfg, *, transport, cpu_threads=None):
         assert transport is not None
         self.events = []
         self.calls = []
@@ -321,8 +326,8 @@ def _make_session(
             return writer
 
     class WorkerFactory(FakeWorker):
-        def __init__(self, cfg, *, transport):
-            super().__init__(cfg, transport=transport)
+        def __init__(self, cfg, **options):
+            super().__init__(cfg, **options)
             worker_holder["worker"] = self
 
     class SegmenterFactory(FakeSegmenter):
@@ -367,6 +372,21 @@ def test_start_warms_the_worker_before_starting_live_sources(monkeypatch, tmp_pa
     assert rig.recorder.running
     assert rig.system.running
     rig.session.stop()
+
+
+def test_a_recording_asks_for_two_speech_threads_and_two_speaker_threads(monkeypatch, tmp_path):
+    import stenographer.lib.live.live_session as live_session
+
+    monkeypatch.setattr(live_session, "PhraseSegmenter", FakeSegmenter)
+    platform = FakePlatform(FakeSystemCapture(), tmp_path, FakeDiarizer())
+    session = live_session.LiveSession(Config.defaults(), platform=platform)
+    try:
+        session.start()
+
+        assert [child.sent for child in platform.transport.spawned] == [[("load", 2, None)]]
+        assert platform.diarizer_threads == [2]
+    finally:
+        session.stop()
 
 
 def test_live_session_queues_sources_in_order_filters_d12_and_drains_on_stop(

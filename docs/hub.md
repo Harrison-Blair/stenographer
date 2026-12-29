@@ -300,7 +300,8 @@ when it starts. A recording does not follow a change to the default output sink.
 you do not need system audio, press `s` to turn it off.
 
 Each phrase is decoded on the CPU. Microphone and system phrases share one
-processing queue, so a backlog can delay lines. Running `stenographer run` and
+processing queue, so a backlog can delay lines. A recording uses 2 CPU threads
+for speech recognition and 2 for speaker labels. Running `stenographer run` and
 the hub together is supported. Each loads its own copy of the speech model,
 and both can compete for CPU time.
 

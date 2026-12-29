@@ -24,7 +24,7 @@ from stenographer.lib.platform.mic_capture import InputSources, MicCapture
 from stenographer.lib.platform.notifier import Notifier
 from stenographer.lib.platform.process_counters import ProcessCounters
 from stenographer.lib.platform.single_instance_lock import SingleInstanceLock
-from stenographer.lib.platform.speaker_diarizer import SpeakerDiarizer
+from stenographer.lib.platform.speaker_diarizer import THREADS, SpeakerDiarizer
 from stenographer.lib.platform.system_audio import SystemAudioCapture
 from stenographer.lib.platform.types import ClipboardReader, ClipboardRestorer, ClipboardWriter
 
@@ -105,9 +105,9 @@ class Platform(Protocol):
         """The shared native ASR transport, resolved lazily by each provider."""
         ...
 
-    def speaker_diarizer(self) -> SpeakerDiarizer:
+    def speaker_diarizer(self, threads: int = THREADS) -> SpeakerDiarizer:
         """A new speaker-separation helper; it starts on first use. Each call gives
-        an independent helper, and its streams share its CPU threads."""
+        an independent helper, and its streams share its *threads* CPU threads."""
         ...
 
     def single_instance_lock(self) -> SingleInstanceLock: ...

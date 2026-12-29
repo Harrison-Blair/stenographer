@@ -38,10 +38,11 @@ class Geometry:
 
 
 OFFLINE = Geometry("v3-offline")
-# 4.16 s chunks (52 frames), measured to keep up on slow laptops: on an
-# i7-10875H, a mic and a system stream together cost 0.36 s of helper time per
-# second of audio while the recognizer works (the 1.04 s preset: 1.17 s, which
-# falls behind). Labels come about 4.7 s after a line ends. Frame agreement with
+# 4.16 s chunks (52 frames), chosen to keep up on slow laptops. Measured on an
+# i7-10875H with 4 helper threads: a mic and a system stream together cost 0.36 s
+# of helper time per second of audio while the recognizer works (the 1.04 s
+# preset: 1.17 s, which falls behind), and labels come about 4.7 s after a line
+# ends. A recording has 2 threads; see LIVE_THREADS. Frame agreement with
 # OFFLINE is 99.9-100 % on three recordings, and 95.6 % on the fourth, an
 # 82-minute meeting with 6 speakers, where one extra label splits the main
 # speaker.

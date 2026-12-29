@@ -37,7 +37,7 @@ def _child_main(request_q, response_q, log_q, log_level: int) -> None:
         set_utterance(message[-1])
         if message[0] == "load":
             try:
-                model = Model()
+                model = Model(cpu_threads=message[1])
             except Exception as exc:
                 # A model-load failure names paths and library complaints, not
                 # anything derived from audio: its text may be rendered.
