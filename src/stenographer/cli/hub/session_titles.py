@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 from stenographer.lib.logging.pipeline import fmt_event, log_failure
 from stenographer.lib.refine.client import installed_model_bytes
 from stenographer.lib.refine.errors import RefineError
-from stenographer.lib.refine.factory import keep_alive_for
 from stenographer.lib.refine.title import request_title, transcript_samples
 from stenographer.lib.sessions.errors import SessionNotFoundError
 from stenographer.lib.sessions.reader import session_directory
+from stenographer.lib.transcribe.worker import IDLE_UNLOAD_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -210,7 +210,7 @@ class SessionTitles:
             config.refine.host,
             config.refine.model,
             text,
-            keep_alive=keep_alive_for(config.asr.idle_unload_seconds),
+            keep_alive=IDLE_UNLOAD_SECONDS,
         )
         replace = item.replace
 

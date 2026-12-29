@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from stenographer.lib.refine.ollama_refiner import OllamaRefiner
+from stenographer.lib.transcribe.worker import IDLE_UNLOAD_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -16,16 +17,9 @@ if TYPE_CHECKING:
 MIN_WORDS = 10
 
 
-def keep_alive_for(idle_unload_seconds: int) -> int:
-    """The ``keep_alive`` of every request to the Refine model; ``-1`` never unloads it."""
-
-    return -1 if idle_unload_seconds <= 0 else int(idle_unload_seconds)
-
-
 def build_refiner(
     cfg: RefineConfig,
     *,
-    idle_unload_seconds: int,
     enabled: bool | None = None,
     on_model_loading: Callable[[], None] | None = None,
     on_model_loading_finished: Callable[[], None] | None = None,
@@ -44,7 +38,7 @@ def build_refiner(
         host=cfg.host,
         model=cfg.model,
         min_words=MIN_WORDS,
-        keep_alive=keep_alive_for(idle_unload_seconds),
+        keep_alive=IDLE_UNLOAD_SECONDS,
         vocabulary=cfg.vocabulary,
         on_model_loading=on_model_loading,
         on_model_loading_finished=on_model_loading_finished,

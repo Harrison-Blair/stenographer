@@ -21,7 +21,7 @@ def make_tracker(
     *,
     on_start: Callable[[], None] = _ignore,
     cancel: frozenset[int] = frozenset(),
-    on_cancel: Callable[[], None] | None = None,
+    on_cancel: Callable[[], None] = _ignore,
     devices: tuple[int, ...] = (1,),
 ) -> ChordTracker:
     tracker = ChordTracker(

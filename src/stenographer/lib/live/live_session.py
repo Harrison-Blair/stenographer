@@ -88,7 +88,7 @@ class LiveSession:
         self._writer = SessionWriter.open(data_dir, self._started_at)
         vad_model = vad_model_path()
         self._worker = Worker(
-            cfg.asr, transport=self._platform.asr_transport(), cpu_threads=LIVE_CPU_THREADS
+            transport=self._platform.asr_transport(), cpu_threads=LIVE_CPU_THREADS
         )
         # Removes the system audio that the microphone hears, for the transcript only.
         self._echo = EchoFilter() if echo_filter else None

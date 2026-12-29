@@ -23,7 +23,6 @@ For example, record it on the development machine with:
 
 from __future__ import annotations
 
-import dataclasses
 import io
 import os
 import pathlib
@@ -33,7 +32,6 @@ import time
 
 import pytest
 
-from stenographer.lib.config.models import Config
 from stenographer.lib.logging.pipeline import setup_logging, shutdown_logging
 from stenographer.lib.platform import asr as transport_module
 from stenographer.lib.platform import current_platform
@@ -58,8 +56,8 @@ if not bark_download.is_model_cached():
 import soundfile  # noqa: E402
 
 
-def _real_worker(cfg, **observers) -> Worker:
-    return Worker(cfg, transport=current_platform().asr_transport(), **observers)
+def _real_worker(**options) -> Worker:
+    return Worker(transport=current_platform().asr_transport(), **options)
 
 
 def _child_running(worker: Worker) -> bool:
@@ -75,7 +73,6 @@ def test_transcribe_through_child_matches_in_process():
     from stenographer.lib.transcribe import model as v2model
 
     samples = _read(_CLIP)
-    cfg = Config.defaults()
 
     in_process = v2model.Model()
     try:
@@ -83,7 +80,7 @@ def test_transcribe_through_child_matches_in_process():
     finally:
         in_process.close()
 
-    worker = _real_worker(cfg.asr)
+    worker = _real_worker()
     try:
         result = worker.transcribe(samples)
     finally:
@@ -97,11 +94,9 @@ def test_transcribe_through_child_matches_in_process():
 
 def test_warmup_loads_before_first_decode_and_lifecycle_is_ordered():
     samples = _read(_CLIP)
-    cfg = Config.defaults()
 
     events: list[str] = []
     worker = _real_worker(
-        cfg.asr,
         on_model_loading=lambda: events.append("loading"),
         on_model_loading_finished=lambda: events.append("loading_finished"),
     )
@@ -121,10 +116,8 @@ def test_warmup_loads_before_first_decode_and_lifecycle_is_ordered():
 def test_failed_real_model_load_still_reports_loading_finished(tmp_path, monkeypatch):
     # The child inherits this environment, so it finds no model to load.
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    cfg = Config.defaults().asr
     events: list[str] = []
     worker = _real_worker(
-        cfg,
         on_model_loading=lambda: events.append("loading"),
         on_model_loading_finished=lambda: events.append("loading_finished"),
     )
@@ -138,11 +131,8 @@ def test_failed_real_model_load_still_reports_loading_finished(tmp_path, monkeyp
 
 def test_idle_kill_then_restart():
     samples = _read(_CLIP)
-    base = Config.defaults()
-    cfg = dataclasses.replace(base.asr, idle_unload_seconds=1)
-
     calls: list[int] = []
-    worker = _real_worker(cfg, on_model_loading=lambda: calls.append(1))
+    worker = _real_worker(idle_seconds=1, on_model_loading=lambda: calls.append(1))
     try:
         worker.hold_model()
         worker.warmup()
@@ -172,9 +162,8 @@ def test_idle_kill_then_restart():
 
 def test_restart_after_forced_child_death():
     samples = _read(_CLIP)
-    cfg = Config.defaults()
 
-    worker = _real_worker(cfg.asr)
+    worker = _real_worker()
     try:
         worker.transcribe(samples)
         assert _child_running(worker)
@@ -196,7 +185,7 @@ def test_restart_after_forced_child_death():
 @pytest.mark.skipif(not hasattr(signal, "SIGSTOP"), reason="requires native process suspension")
 def test_decode_timeout_reaps_suspended_child_then_respawns(monkeypatch):
     samples = _read(_CLIP)
-    worker = _real_worker(Config.defaults().asr)
+    worker = _real_worker()
     try:
         worker.warmup()
         proc = worker._process
@@ -234,7 +223,7 @@ def test_decode_timeout_reaps_suspended_child_then_respawns(monkeypatch):
 @pytest.mark.skipif(not hasattr(signal, "SIGSTOP"), reason="requires native process suspension")
 def test_shutdown_terminates_suspended_inflight_decode():
     samples = _read(_CLIP)
-    worker = _real_worker(Config.defaults().asr)
+    worker = _real_worker()
     errors: list[Exception] = []
 
     def transcribe() -> None:
@@ -277,12 +266,11 @@ def test_shutdown_terminates_suspended_inflight_decode():
 
 def test_spawned_worker_forwards_private_safe_decode_metrics(tmp_path):
     samples = _read(_CLIP)
-    cfg = Config.defaults()
     stderr = io.StringIO()
     shutdown_logging()
     setup_logging(env={"XDG_STATE_HOME": str(tmp_path)}, home=tmp_path, stderr=stderr)
 
-    worker = _real_worker(cfg.asr)
+    worker = _real_worker()
     try:
         result = worker.transcribe(samples)
     finally:

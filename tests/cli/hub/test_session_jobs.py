@@ -258,10 +258,10 @@ def test_retranscribe_uses_current_asr_and_saves_new_text_revision(tmp_path):
     config = Config.defaults()
     platform = FakePlatform(tmp_path)
     workers = []
-    worker_configs = []
+    transports = []
 
-    def make_worker(asr_config, *, transport):
-        worker_configs.append((asr_config, transport))
+    def make_worker(*, transport):
+        transports.append(transport)
         worker = FakeWorker()
         workers.append(worker)
         return worker
@@ -276,7 +276,7 @@ def test_retranscribe_uses_current_asr_and_saves_new_text_revision(tmp_path):
     # Each source has a speaker pass; its lines are decoded with that pass.
     assert [line.label for line in detail.lines] == ["Speaker 1", "Room 1"]
     assert sorted(line.text for line in detail.lines) == ["new phrase 1", "new phrase 2"]
-    assert worker_configs == [(config.asr, platform.transport)]
+    assert transports == [platform.transport]
     assert workers[0].calls == 2
     assert workers[0].closed
     assert (session / "transcript.jsonl").is_file()
@@ -490,7 +490,7 @@ def test_retranscribe_file_session_decodes_its_source_and_saves_a_revision(tmp_p
     workers = []
     diarizer = FakeDiarizer((SpeakerSegment(0, 0.0, 1.2), SpeakerSegment(1, 1.2, 3.0)))
 
-    def make_worker(_asr_config, *, transport):
+    def make_worker(*, transport):
         workers.append(FakeWorker())
         return workers[-1]
 

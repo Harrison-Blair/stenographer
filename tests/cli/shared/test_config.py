@@ -24,8 +24,8 @@ def test_rejected_configuration_is_reported_verbatim_and_never_reaches_the_handl
     def refuse() -> Config:
         raise ConfigError(
             pathlib.PurePosixPath("/cfg/config.toml"),
-            "asr.idle_unload_seconds",
-            "must be 0-86400",
+            "feedback.volume",
+            "must be in [0.0, 1.0], got 2",
         )
 
     monkeypatch.setattr(paths, "load_or_default", refuse)
@@ -38,7 +38,7 @@ def test_rejected_configuration_is_reported_verbatim_and_never_reaches_the_handl
     assert handler(argparse.Namespace()) == 78
     assert calls == []
     assert capsys.readouterr().err == (
-        "stenographer: /cfg/config.toml: asr.idle_unload_seconds: must be 0-86400\n"
+        "stenographer: /cfg/config.toml: feedback.volume: must be in [0.0, 1.0], got 2\n"
     )
 
 
@@ -50,16 +50,3 @@ def test_a_leftover_general_binding_is_ignored(leftover):
     cfg = Config.loads(f'[stenographer.hotkey]\nbinding = "KEY_F8"\ngeneral_binding = {leftover}\n')
     assert cfg == Config.loads('[stenographer.hotkey]\nbinding = "KEY_F8"\n')
     assert cfg.hotkey.binding == "KEY_F8"
-
-
-@pytest.mark.parametrize(
-    "content",
-    [
-        '[stenographer.hotkey]\nbinding = "KEY_F8"\ncancel_binding = "KEY_F8"\n',
-        '[stenographer.hotkey]\nbinding = "KEY_LEFTCTRL"\ncancel_binding = "KEY_LEFTCTRL+KEY_A"\n',
-        '[stenographer.hotkey]\nbinding = "KEY_ESC+KEY_A"\ncancel_binding = "KEY_ESC"\n',
-    ],
-)
-def test_dictation_and_cancel_bindings_must_not_be_equal_or_subsets(content):
-    with pytest.raises(Exception, match="overlap"):
-        Config.loads(content)

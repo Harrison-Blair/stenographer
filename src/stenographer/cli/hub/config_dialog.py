@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Text prompts for configuration edits, searches, and unsaved changes."""
+"""The question about unsaved configuration changes."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import ClassVar
 
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.widgets import Button, Input
+from textual.widgets import Button
 
 from stenographer.cli.hub.prompt_screen import PromptScreen
 from stenographer.cli.hub.widgets.button import HubButton
@@ -15,7 +15,7 @@ from stenographer.cli.hub.widgets.focus_button import FocusButton
 
 
 class ConfigPrompt(PromptScreen[str | None]):
-    """Show a text input or a save/discard prompt and return its choice.
+    """Show a save/discard prompt and return its choice.
 
     Each choice button prints its key; ``escape`` stays (it returns ``None``).
     """
@@ -30,23 +30,12 @@ class ConfigPrompt(PromptScreen[str | None]):
     CSS = PromptScreen.PROMPT_CSS + "#config-prompt { width: 72; }"
     _dialog_id = "config-prompt"
     _message_id = "config-prompt-message"
+    _buttons_id = "config-prompt-buttons"
 
-    def __init__(
-        self,
-        message: str,
-        *,
-        initial: str | None = None,
-        choices: tuple[tuple[str, str], ...] = (),
-    ) -> None:
+    def __init__(self, message: str, *, choices: tuple[tuple[str, str], ...]) -> None:
         super().__init__()
         self._message = message
-        self._initial = initial
         self._choices = choices
-        self._buttons_id = "config-prompt-buttons" if choices else None
-
-    def prompt_body(self) -> ComposeResult:
-        if self._initial is not None:
-            yield Input(self._initial, id="config-prompt-input")
 
     def prompt_buttons(self) -> ComposeResult:
         for label, value in self._choices:
@@ -56,15 +45,7 @@ class ConfigPrompt(PromptScreen[str | None]):
             )
 
     def on_mount(self) -> None:
-        if self._initial is not None:
-            field = self.query_one("#config-prompt-input", Input)
-            field.focus()
-            field.cursor_position = len(field.value)
-        elif self._choices:
-            self.query_one("#choice-stay", Button).focus()
-
-    def on_input_submitted(self, event: Input.Submitted) -> None:
-        self.dismiss(event.value)
+        self.query_one("#choice-stay", Button).focus()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         value = event.button.id.removeprefix("choice-")

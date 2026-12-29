@@ -64,7 +64,7 @@ class FilesEngine:
         self._config = config
         self._data_dir = platform.data_dir(os.environ, Path.home())
         self._decoder = platform.ffmpeg_decoder()
-        self._worker = Worker(config.asr, transport=platform.asr_transport())
+        self._worker = Worker(transport=platform.asr_transport())
         self._platform = platform
         vad_path = vad_model_path()
         self._segmenter_factory = segmenter_factory or (lambda: PhraseSegmenter("system", vad_path))
@@ -358,11 +358,7 @@ class FilesEngine:
             return self._refiner_factory(self._config)
         from stenographer.lib.refine.factory import build_refiner
 
-        return build_refiner(
-            self._config.refine,
-            idle_unload_seconds=self._config.asr.idle_unload_seconds,
-            enabled=True,
-        )
+        return build_refiner(self._config.refine, enabled=True)
 
     def _write_revision(
         self,

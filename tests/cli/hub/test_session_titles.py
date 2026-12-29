@@ -93,8 +93,7 @@ def test_an_automatic_title_is_stored_with_source_model(tmp_path):
     [(host, model, text, keep_alive)] = harness.requests_for(SECRET)
     assert (host, model) == ("http://127.0.0.1:11434", MODEL)
     assert text == f"You: {SECRET}"
-    # The refine keep_alive: the idle unload time of the speech model.
-    assert keep_alive == harness.config.asr.idle_unload_seconds
+    assert keep_alive == 300
     assert harness.installed_calls == [("http://127.0.0.1:11434", MODEL)]
 
 

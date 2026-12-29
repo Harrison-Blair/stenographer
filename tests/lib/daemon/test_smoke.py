@@ -12,9 +12,9 @@ window. It cannot be asserted programmatically.
        KEY_RIGHTALT, and say "Opening words must remain in this transcription"
        immediately when the start cue sounds. Press the key again; each pasted
        result must retain at least "Opening words must remain".
-    3. Repeat the cold-start check once with feedback.mute=true.
-    4. Set a short asr.idle_unload_seconds, complete one dictation, wait for the
-       worker to unload, and repeat the immediate-speech check.
+    3. Repeat the cold-start check once with feedback.volume = 0.0.
+    4. Complete one dictation, wait five minutes for the worker to unload, and
+       repeat the immediate-speech check.
     5. Disconnect/reconnect the microphone or restart PipeWire, then confirm a
        later press starts a new capture and succeeds. A failed capture must play
        the error cue/notification and must NEVER paste partial text.

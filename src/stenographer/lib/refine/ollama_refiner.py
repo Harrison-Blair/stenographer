@@ -333,8 +333,8 @@ class OllamaRefiner:
         """Wait for a cold model to load before the reply budget starts.
 
         The per-utterance reply timeout prices a reply
-        from a resident model. When the model has been evicted — the ASR idle
-        window passed, or Ollama made room for something else — the same chat
+        from a resident model. When the model has been evicted — the idle
+        time passed, or Ollama made room for something else — the same chat
         request would first page it back in, spend the whole budget doing so,
         and the utterance would be pasted unrefined every time. So a model
         that ``/api/ps`` does not list is loaded here on its own, much longer

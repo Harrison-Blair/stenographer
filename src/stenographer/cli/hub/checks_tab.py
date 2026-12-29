@@ -52,9 +52,8 @@ _FIXES = {
     "hotkey_access_ok": ("set the hotkey", "hotkey.binding"),
     "cue_player": ("choose a sound pack", "feedback.sound_pack"),
     "model_cached": ("download the model", "models"),
-    "refine_service": ("set the refine host", "refine.host"),
-    "overlay": ("overlay setting", "feedback.overlay"),
-    "clipboard_restore": ("clipboard restore setting", "delivery.restore_clipboard"),
+    "refine_service": ("set the cleanup server", "refine.host"),
+    "overlay": ("status pill setting", "feedback.overlay"),
 }
 # The button rows of the detail, and the cells a button adds to its label in each row form.
 _BUTTON_ROWS = ("#checks-detail-buttons", "#checks-report-buttons", "#checks-dialog-buttons")

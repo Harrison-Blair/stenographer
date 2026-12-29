@@ -12,30 +12,25 @@ import pytest
 
 from stenographer.lib.config.defaults import default_toml
 from stenographer.lib.config.errors import ConfigError
-from stenographer.lib.config.models import AnalyticsConfig, Config, DeliveryConfig, LiveConfig
+from stenographer.lib.config.models import Config, LiveConfig
 from stenographer.lib.config.paths import load_or_default
 
 
 def test_config_error_message():
     # Interpolate the path so the assertion follows pathlib's representation.
     path = pathlib.Path("/x")
-    err = ConfigError(path, "asr.idle_unload_seconds", "bad")
-    assert str(err) == f"{path}: asr.idle_unload_seconds: bad"
-    assert err.key == "asr.idle_unload_seconds"
+    err = ConfigError(path, "feedback.volume", "bad")
+    assert str(err) == f"{path}: feedback.volume: bad"
+    assert err.key == "feedback.volume"
 
 
 def test_defaults_match_spec():
     d = Config.defaults()
     assert d.hotkey.binding == "KEY_RIGHTALT"
-    assert d.hotkey.cancel_binding == "KEY_ESC"
     assert d.audio.input_device is None
-    assert d.asr.idle_unload_seconds == 900
     assert d.feedback.volume == 0.6
     assert d.feedback.overlay is True
-    assert d.feedback.spectrum_floor_dbfs == -45.0
     assert d.feedback.sound_pack == "minimal-ui"
-    assert d.analytics == AnalyticsConfig(True)
-    assert d.delivery == DeliveryConfig(True)
     assert d.live == LiveConfig(echo_filter=True)
 
 
@@ -64,7 +59,7 @@ def test_an_old_whisper_config_loads_without_error_or_warning(tmp_path, caplog):
         warnings.simplefilter("error")
         cfg = Config.load(p)
 
-    assert asdict(cfg.asr) == {"idle_unload_seconds": 120}
+    assert cfg == Config.defaults()
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
     assert p.read_text() == OLD_WHISPER_ASR
 
@@ -86,7 +81,7 @@ def test_default_template_ships_one_dictation_binding():
 def test_loads_uses_supplied_path_in_errors():
     path = pathlib.Path("reviewed-config.toml")
     with pytest.raises(ConfigError) as exc:
-        Config.loads("[stenographer.asr]\nidle_unload_seconds = -1\n", path)
+        Config.loads("[stenographer.feedback]\nvolume = -1\n", path)
     assert exc.value.path == path
 
 
@@ -122,65 +117,20 @@ def test_default_template_leaves_no_placeholder_unfilled():
 
 def test_empty_string_is_unset(tmp_path):
     p = tmp_path / "config.toml"
-    p.write_text(
-        '[stenographer.hotkey]\ncancel_binding = ""\n[stenographer.audio]\ninput_device = ""\n'
-    )
-    cfg = Config.load(p)
-    assert cfg.hotkey.cancel_binding is None
-    assert cfg.audio.input_device is None
+    p.write_text('[stenographer.audio]\ninput_device = ""\n')
+    assert Config.load(p).audio.input_device is None
 
 
 @pytest.mark.parametrize(
     ("toml_text", "section", "overrides"),
     [
         ('[stenographer.hotkey]\nbinding = "KEY_F8"', "hotkey", {"binding": "KEY_F8"}),
-        ("[stenographer.asr]\nidle_unload_seconds = 4", "asr", {"idle_unload_seconds": 4}),
+        ("[stenographer.feedback]\nvolume = 0.25", "feedback", {"volume": 0.25}),
         ("[stenographer.feedback]\noverlay = false", "feedback", {"overlay": False}),
         *[
             (f'[stenographer.feedback]\nsound_pack = "{name}"', "feedback", {"sound_pack": name})
             for name in ("legacy", "warm-desk", "a", "a" * 64, "0-quiet")
         ],
-        *[
-            (
-                f"[stenographer.feedback]\nspectrum_floor_dbfs = {floor}",
-                "feedback",
-                {"spectrum_floor_dbfs": float(floor)},
-            )
-            for floor in (-96, -45.5, -13)
-        ],
-        (
-            "[stenographer.feedback]\nspectrum_floor_dbfs = ["
-            + ", ".join(str(n) for n in range(-80, -62))
-            + "]",
-            "feedback",
-            {
-                "spectrum_floor_dbfs": (
-                    -80.0,
-                    -79.0,
-                    -78.0,
-                    -77.0,
-                    -76.0,
-                    -75.0,
-                    -74.0,
-                    -73.0,
-                    -72.0,
-                    -71.0,
-                    -70.0,
-                    -69.0,
-                    -68.0,
-                    -67.0,
-                    -66.0,
-                    -65.0,
-                    -64.0,
-                    -63.0,
-                )
-            },
-        ),
-        (
-            "[stenographer.delivery]\nrestore_clipboard = false",
-            "delivery",
-            {"restore_clipboard": False},
-        ),
         ("[stenographer.live]\necho_filter = false", "live", {"echo_filter": False}),
     ],
 )
@@ -219,27 +169,17 @@ def test_a_removed_diarize_mic_key_loads_as_ignored_text(tmp_path, value):
 @pytest.mark.parametrize(
     ("toml_text", "key"),
     [
-        ('[stenographer.analytics]\nenabled = "true"', "analytics.enabled"),
-        ('[stenographer]\nasr = "medium"', "asr"),
         ("[stenographer]\nhotkey = 1", "hotkey"),
         ("[stenographer]\naudio = true", "audio"),
         ('[stenographer]\nfeedback = "x"', "feedback"),
         ("this is = = not valid", "<toml>"),
         *[
-            (f"[stenographer.delivery]\n{line}", key)
-            for line, key in [
-                ("restore_clipboard = 1", "delivery.restore_clipboard"),
-            ]
-        ],
-        ("[stenographer]\ndelivery = 1", "delivery"),
-        *[
             (f"[stenographer.live]\n{line}", "live.echo_filter")
             for line in ('echo_filter = "no"', "echo_filter = 0")
         ],
         ("[stenographer]\nlive = 1", "live"),
-        ("[stenographer.asr]\nidle_unload_seconds = -1\n", "asr.idle_unload_seconds"),
-        ('[stenographer.asr]\nidle_unload_seconds = "x"\n', "asr.idle_unload_seconds"),
         ("[stenographer.feedback]\nvolume = -1\n", "feedback.volume"),
+        ('[stenographer.feedback]\nvolume = "x"\n', "feedback.volume"),
         ('[stenographer.feedback]\noverlay = "yes"\n', "feedback.overlay"),
         ('[stenographer.feedback]\nsound_pack = "Minimal UI"\n', "feedback.sound_pack"),
         ('[stenographer.feedback]\nsound_pack = "-minimal"\n', "feedback.sound_pack"),
@@ -248,19 +188,6 @@ def test_a_removed_diarize_mic_key_loads_as_ignored_text(tmp_path, value):
             f'[stenographer.feedback]\nsound_pack = "{"a" * 65}"\n',
             "feedback.sound_pack",
         ),
-        ("[stenographer.feedback]\nspectrum_floor_dbfs = -97\n", "feedback.spectrum_floor_dbfs"),
-        ("[stenographer.feedback]\nspectrum_floor_dbfs = -12\n", "feedback.spectrum_floor_dbfs"),
-        ('[stenographer.feedback]\nspectrum_floor_dbfs = "-45"\n', "feedback.spectrum_floor_dbfs"),
-        (
-            "[stenographer.feedback]\nspectrum_floor_dbfs = [-60, -50]\n",
-            "feedback.spectrum_floor_dbfs",
-        ),
-        (
-            "[stenographer.feedback]\nspectrum_floor_dbfs = ["
-            + ", ".join(["-60"] * 17 + ["true"])
-            + "]\n",
-            "feedback.spectrum_floor_dbfs",
-        ),
         ('[stenographer.hotkey]\nbinding = ""\n', "hotkey.binding"),
     ],
 )
@@ -268,16 +195,6 @@ def test_out_of_range_or_wrong_type_raises(toml_text, key):
     with pytest.raises(ConfigError) as exc:
         Config.loads(toml_text)
     assert exc.value.key == key
-
-
-def test_default_template_documents_the_delivery_section(tmp_path):
-    p = tmp_path / "config.toml"
-    p.write_bytes(default_toml().encode("utf-8"))
-    text = p.read_text()
-
-    assert "[stenographer.delivery]" in text
-    assert "restore_clipboard = true" in text
-    assert Config.load(p).delivery == DeliveryConfig()
 
 
 def test_default_template_documents_the_live_section(tmp_path):
@@ -301,12 +218,11 @@ def test_invalid_utf8_is_a_file_config_error(tmp_path):
     assert "UTF-8" in exc.value.reason
 
 
-@pytest.mark.parametrize("field", ["binding", "cancel_binding"])
 @pytest.mark.parametrize("chord", ["KEY_F8+", "KEY_NOT_A_REAL_KEY"])
-def test_invalid_hotkey_chord_names_its_field(field, chord):
+def test_invalid_hotkey_chord_names_its_field(chord):
     with pytest.raises(ConfigError) as exc:
-        Config.loads(f'[stenographer.hotkey]\n{field} = "{chord}"\n')
-    assert exc.value.key == f"hotkey.{field}"
+        Config.loads(f'[stenographer.hotkey]\nbinding = "{chord}"\n')
+    assert exc.value.key == "hotkey.binding"
 
 
 def test_vocabulary_invalid_entry_reports_position_and_type():

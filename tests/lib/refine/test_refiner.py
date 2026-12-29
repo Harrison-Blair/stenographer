@@ -254,16 +254,15 @@ def test_no_transcript_or_reply_text_ever_reaches_the_log(transport, caplog):
     ],
 )
 def test_the_factory_builds_nothing_that_can_reach_the_network(section):
-    assert build_refiner(section, idle_unload_seconds=900) is None
+    assert build_refiner(section) is None
 
 
-def test_the_factory_carries_the_asr_idle_window_into_keep_alive():
-    refiner = build_refiner(RefineConfig(enabled=True), idle_unload_seconds=0)
+def test_each_request_keeps_the_model_loaded_for_300_seconds(transport):
+    transport["reply"] = _answer(CLEANED)
 
-    assert isinstance(refiner, OllamaRefiner)
-    assert refiner._keep_alive == -1
-    assert build_refiner(RefineConfig(enabled=True), idle_unload_seconds=-1)._keep_alive == -1
-    assert build_refiner(RefineConfig(enabled=True), idle_unload_seconds=60)._keep_alive == 60
+    build_refiner(RefineConfig(enabled=True)).refine(SPOKEN)
+
+    assert transport["calls"][0]["body"]["keep_alive"] == 300
 
 
 @pytest.mark.parametrize(
@@ -271,7 +270,7 @@ def test_the_factory_carries_the_asr_idle_window_into_keep_alive():
 )
 def test_explicit_override_controls_the_factory(configured, override, expected):
     section = dataclasses.replace(Config.defaults().refine, enabled=configured)
-    refiner = build_refiner(section, idle_unload_seconds=900, enabled=override)
+    refiner = build_refiner(section, enabled=override)
     assert isinstance(refiner, OllamaRefiner) is expected
 
 
@@ -281,7 +280,6 @@ def test_the_factory_passes_the_loading_observers_through(transport):
     events = []
     refiner = build_refiner(
         RefineConfig(enabled=True),
-        idle_unload_seconds=900,
         on_model_loading=lambda: events.append("loading"),
         on_model_loading_finished=lambda: events.append("finished"),
     )
@@ -292,7 +290,7 @@ def test_the_factory_passes_the_loading_observers_through(transport):
 def test_the_factory_hands_the_vocabulary_to_the_request(transport):
     section = RefineConfig(enabled=True, vocabulary=("Kubernetes", "PipeWire"))
 
-    build_refiner(section, idle_unload_seconds=900).refine(SPOKEN)
+    build_refiner(section).refine(SPOKEN)
 
     system_text = " ".join(
         message["content"]

@@ -22,7 +22,7 @@ import time
 import evdev
 import pytest
 
-from stenographer.lib.hotkey.binding import parse_binding
+from stenographer.lib.hotkey.binding import CANCEL_KEY, parse_binding
 from stenographer.lib.platform.linux import hotkey as hotkey_module
 from stenographer.lib.platform.linux.evdev_key_table import EvdevKeyTable
 from stenographer.lib.platform.linux.hotkey import EvdevHotkeyListener
@@ -56,6 +56,8 @@ def test_uinput_loopback_drives_one_start_per_press(monkeypatch):
         lock=threading.RLock(),
         binding=parse_binding("KEY_RIGHTALT", EvdevKeyTable()),
         on_binding_start=lambda: starts.append(1),
+        cancel=parse_binding(CANCEL_KEY, EvdevKeyTable()),
+        on_cancel=lambda: None,
     )
     listener.start()
     try:
@@ -98,6 +100,8 @@ def test_destroying_held_uinput_releases_guard(monkeypatch):
         lock=threading.RLock(),
         binding=parse_binding("KEY_RIGHTALT", EvdevKeyTable()),
         on_binding_start=on_start,
+        cancel=parse_binding(CANCEL_KEY, EvdevKeyTable()),
+        on_cancel=lambda: None,
     )
     listener.start()
     try:

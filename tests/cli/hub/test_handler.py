@@ -105,14 +105,14 @@ def test_hub_opens_invalid_config_read_only_without_starting_worker(monkeypatch,
     from stenographer.lib.config.models import Config
 
     path = tmp_path / "config.toml"
-    path.write_text("[stenographer.asr]\nidle_unload_seconds = -1\n", encoding="utf-8")
+    path.write_text("[stenographer.feedback]\nvolume = 2\n", encoding="utf-8")
     platform = SimpleNamespace()
     monkeypatch.setattr(handler, "resolve_config_path", lambda: path)
     monkeypatch.setattr(
         handler,
         "load_or_default",
         lambda: (_ for _ in ()).throw(
-            ConfigError(path, "asr.idle_unload_seconds", "must be in [0, 86400]")
+            ConfigError(path, "feedback.volume", "must be in [0.0, 1.0], got 2")
         ),
     )
     monkeypatch.setattr(handler, "current_platform", lambda: platform)
@@ -153,12 +153,8 @@ def test_hub_services_do_not_create_a_session_until_recording_starts(tmp_path):
     platform = SimpleNamespace(data_dir=lambda *_args: tmp_path)
     # Refine off: a saved session then asks for no title.
     refine = SimpleNamespace(enabled=False)
-    initial_config = SimpleNamespace(
-        asr=object(), live=SimpleNamespace(echo_filter=False), refine=refine
-    )
-    next_config = SimpleNamespace(
-        asr=object(), live=SimpleNamespace(echo_filter=False), refine=refine
-    )
+    initial_config = SimpleNamespace(live=SimpleNamespace(echo_filter=False), refine=refine)
+    next_config = SimpleNamespace(live=SimpleNamespace(echo_filter=False), refine=refine)
     services = HubServices(initial_config, platform, session_factory=Session)
 
     assert not services.recording
@@ -193,7 +189,7 @@ def test_hub_services_cancels_an_attached_files_job():
             self.cancelled = True
 
     job = Job()
-    services = HubServices(SimpleNamespace(asr=object()), SimpleNamespace())
+    services = HubServices(SimpleNamespace(), SimpleNamespace())
     services.files_job = job
 
     assert services.files_running

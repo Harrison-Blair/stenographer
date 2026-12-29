@@ -248,7 +248,7 @@ class FakeWorker:
     idle_unload_deadline = None
     process_ids = ()
 
-    def __init__(self, _cfg, *, transport, cpu_threads=None):
+    def __init__(self, *, transport, cpu_threads=None):
         assert transport is not None
         self.events = []
         self.calls = []
@@ -325,8 +325,8 @@ def _make_session(
             return writer
 
     class WorkerFactory(FakeWorker):
-        def __init__(self, cfg, **options):
-            super().__init__(cfg, **options)
+        def __init__(self, **options):
+            super().__init__(**options)
             worker_holder["worker"] = self
 
     class SegmenterFactory(FakeSegmenter):
@@ -338,10 +338,7 @@ def _make_session(
     monkeypatch.setattr(live_session, "Worker", WorkerFactory)
     monkeypatch.setattr(live_session, "PhraseSegmenter", SegmenterFactory)
     platform = FakePlatform(system_capture, tmp_path, diarizer, platform_error)
-    cfg = SimpleNamespace(
-        asr=SimpleNamespace(),
-        audio=SimpleNamespace(input_device=None),
-    )
+    cfg = SimpleNamespace(audio=SimpleNamespace(input_device=None))
     session = live_session.LiveSession(
         cfg,
         mic=mic,

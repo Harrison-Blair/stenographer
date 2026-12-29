@@ -195,7 +195,7 @@ async def _settings(pilot, tab: str, *steps: str) -> None:
         elif step.startswith("click:"):
             assert await pilot.click(step.removeprefix("click:"))
         elif step == "edit-config":
-            app.config_editor.edit("asr.idle_unload_seconds", "5")
+            app.config_editor.set_value("feedback.volume", 0.2)
         else:
             await pilot.press(step)
         await pilot.pause()
@@ -213,9 +213,9 @@ STATES = {
     "library-search-input": ("library", lambda p: _library_state(p, "slash"), LibraryScreen),
     "settings-page": ("settings", lambda p: _settings(p, "settings"), SettingsScreen),
     "settings-checks": ("settings", lambda p: _settings(p, "checks"), SettingsScreen),
-    "settings-number-input": (
+    "settings-text-input": (
         "settings",
-        lambda p: _settings(p, "settings", "row:Idle unload", "enter"),
+        lambda p: _settings(p, "settings", "row:Cleanup model", "enter"),
         SettingsScreen,
     ),
 }

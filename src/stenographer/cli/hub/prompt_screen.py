@@ -40,16 +40,11 @@ class PromptScreen[Result](ModalScreen[Result]):
     def on_resize(self) -> None:
         fit_dialog(self.query_one(".prompt-dialog"), self.app.size.width)
 
-    def prompt_body(self) -> ComposeResult:
-        yield from ()
-
     def prompt_buttons(self) -> ComposeResult:
         yield from ()
 
     def compose(self) -> ComposeResult:
         with Vertical(id=self._dialog_id, classes="prompt-dialog"):
             yield Static(self._message, id=self._message_id, classes="prompt-message", markup=False)
-            yield from self.prompt_body()
-            if self._buttons_id is not None:
-                with Horizontal(id=self._buttons_id, classes="prompt-buttons"):
-                    yield from self.prompt_buttons()
+            with Horizontal(id=self._buttons_id, classes="prompt-buttons"):
+                yield from self.prompt_buttons()

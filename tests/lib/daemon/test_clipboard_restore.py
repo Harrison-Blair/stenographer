@@ -268,16 +268,14 @@ def test_a_cancel_during_the_restore_window_is_ignored(daemon_logs):
 # --- Daemon.build: decided once, at startup ---------------------------------
 
 
-def _build(tmp_path, monkeypatch, *, reader_available=True, **delivery):
-    import dataclasses
-
+def _build(tmp_path, monkeypatch, *, reader_available=True, content=""):
+    from stenographer.lib.config.models import Config
     from stenographer.lib.daemon.daemon import Daemon
 
     from .support import _no_network_cfg, _Platform
 
     monkeypatch.setenv("STENOGRAPHER_CONFIG", str(tmp_path / "config.toml"))
-    cfg = _no_network_cfg()
-    cfg = dataclasses.replace(cfg, delivery=dataclasses.replace(cfg.delivery, **delivery))
+    cfg = _no_network_cfg(Config.loads(content))
     platform = _Platform()
     platform.reader_available = reader_available
     return Daemon.build(cfg, clipboard_backend="wl-copy", platform=platform), platform
@@ -305,11 +303,12 @@ def test_build_disables_the_restore_when_the_reader_is_missing(tmp_path, monkeyp
     assert "deliver: clipboard_restore state=disabled reason=reader_missing" in daemon_logs.text
 
 
-def test_build_disables_the_restore_when_configured_off(tmp_path, monkeypatch, daemon_logs):
-    daemon, _platform = _build(tmp_path, monkeypatch, restore_clipboard=False)
+def test_an_old_line_that_turned_the_restore_off_has_no_effect(tmp_path, monkeypatch, daemon_logs):
+    content = "[stenographer.delivery]\nrestore_clipboard = false\n"
+    daemon, platform = _build(tmp_path, monkeypatch, content=content)
     try:
-        assert daemon._deliverer._read is None
-        assert daemon._deliverer._restore is None
+        assert daemon._deliverer._read == platform.read_clipboard
+        assert daemon._deliverer._restore == platform.restore_clipboard
     finally:
         daemon.stop()
-    assert "deliver: clipboard_restore state=disabled reason=config" in daemon_logs.text
+    assert "deliver: clipboard_restore state=enabled" in daemon_logs.text

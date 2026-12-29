@@ -209,7 +209,7 @@ def _refine_check(config: Config) -> DoctorCheck:
             "engine",
             "warn",
             f"{detail} not found",
-            "Start Ollama on the refine host, then run `stenographer model download --refine`.",
+            "Start Ollama on the cleanup server, then run `stenographer model download --refine`.",
         )
     return DoctorCheck("refine_service", "refine service", "engine", "ok", detail, "")
 
@@ -367,8 +367,8 @@ def build_report(config: Config) -> DoctorReport:
         "clipboard_restore",
         "clipboard restore",
         "other",
-        not config.delivery.restore_clipboard or caps.clipboard_read_ok,
-        cli_doctor.format_clipboard_restore_status(caps, config, host),
+        caps.clipboard_read_ok,
+        cli_doctor.format_clipboard_restore_status(caps, host),
         host.clipboard_read_fix_hints.get(caps.clipboard_backend, host.clipboard_fix_hint_default),
         failed="warn",
     )

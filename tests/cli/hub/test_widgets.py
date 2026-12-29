@@ -77,13 +77,13 @@ async def test_widget_settings_tab_click_matches_the_tab_keys(tmp_path):
     app = HubApp(IdleServices(), config_editor=ConfigEditor(path))
     async with app.run_test(size=(150, 45)) as pilot:
         await pilot.press("3", "right")
-        by_keys = (app.settings_screen.tab, app.config_editor.visible_keys)
+        by_keys = app.settings_screen.tab
         await pilot.click("#tab-settings")
         await pilot.pause()
         assert app.settings_screen.tab == "settings"
         await pilot.click("#tab-checks")
         await pilot.pause()
-        assert (app.settings_screen.tab, app.config_editor.visible_keys) == by_keys
+        assert app.settings_screen.tab == by_keys
 
 
 async def test_widget_selectable_list_rows_are_one_line_with_a_bold_accent_marker():

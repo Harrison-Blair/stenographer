@@ -139,10 +139,8 @@ def format_overlay_status(capability: OverlayCapability, guidance: OverlayGuidan
     return f"unavailable — {hint}"
 
 
-def format_clipboard_restore_status(caps: Capabilities, cfg: Config, guidance: HostGuidance) -> str:
+def format_clipboard_restore_status(caps: Capabilities, guidance: HostGuidance) -> str:
     """Pure one-line status for the optional clipboard restore."""
-    if not cfg.delivery.restore_clipboard:
-        return "disabled"
     if caps.clipboard_read_ok:
         return "ok"
     hint = guidance.clipboard_read_fix_hints.get(
@@ -194,7 +192,6 @@ def render(
         f"config: {config_path}",
         f"model: {MODEL_NAME}",
         f"hotkey binding: {cfg.hotkey.binding}",
-        f"hotkey cancel binding: {cfg.hotkey.cancel_binding or '<disabled>'}",
         "",
     ]
     lines.extend(format_required_capabilities(caps, guidance))
@@ -206,7 +203,7 @@ def render(
     service = format_service_status(caps.service_enabled, caps.service_active, guidance)
     lines.append(f"  {guidance.service_noun}: {service}")
     lines.append(f"  overlay: {format_overlay_status(caps.overlay, overlay_guidance)}")
-    lines.append(f"  clipboard restore: {format_clipboard_restore_status(caps, cfg, guidance)}")
+    lines.append(f"  clipboard restore: {format_clipboard_restore_status(caps, guidance)}")
     if optional_checks:
         lines.extend(("", "optional capabilities:"))
         for check in optional_checks:

@@ -25,7 +25,7 @@ class ChordTracker:
     The binding's rising edge reports start; its falling edge only re-arms the
     next press.
 
-    An optional cancel chord is watched over the same held-key
+    The cancel chord is watched over the same held-key
     union and reports its rising edge to ``on_cancel``. It is a separate
     vocabulary, not a mode: what a cancel does to a session is the daemon's
     decision, exactly as with the start edge.
@@ -43,8 +43,8 @@ class ChordTracker:
         lock: threading.RLock,
         binding: frozenset[int],
         on_binding_start: Callable[[], None],
-        cancel: frozenset[int] = frozenset(),
-        on_cancel: Callable[[], None] | None = None,
+        cancel: frozenset[int],
+        on_cancel: Callable[[], None],
     ) -> None:
         self._binding = binding
         self._on_binding_start = on_binding_start
@@ -178,5 +178,5 @@ class ChordTracker:
             if transition is None:
                 return
             self._cancel_active = is_active
-            if transition == "start" and self._on_cancel is not None:
+            if transition == "start":
                 self._on_cancel()

@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import threading
 import time
 
@@ -222,29 +221,6 @@ def test_a_fresh_telemetry_collects_nothing_until_it_is_opened(tmp_path):
     assert [record["id"] for record in Store(tmp_path / "analytics.sqlite3").records()] == [
         after.analytics_id
     ]
-
-
-def test_disabled_analytics_leaves_the_record_unidentified(tmp_path):
-    cfg = dataclasses.replace(
-        Config.defaults(), analytics=dataclasses.replace(Config.defaults().analytics, enabled=False)
-    )
-    telemetry = UtteranceTelemetry()
-    record = _record()
-    try:
-        telemetry.open(
-            cfg, AnalyticsHost(tmp_path, cpu_seconds=0.5, resident_bytes=1024), pids=tuple
-        )
-        telemetry.start(record)
-
-        record.outcome = "DELIVERED"
-        telemetry.checkpoint(record, "secured_capture")
-        telemetry.finish(record)
-
-        assert record.analytics_id is None
-    finally:
-        telemetry.close()
-
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_whole_utterance_reaches_the_real_analytics_database(tmp_path):

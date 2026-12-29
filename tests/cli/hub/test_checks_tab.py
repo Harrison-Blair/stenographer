@@ -377,7 +377,6 @@ def test_checks_run_again_button_starts_a_new_run(tmp_path):
         ("model_cached", ModelsDialog),
         ("refine_service", ("settings", "refine.host")),
         ("overlay", ("settings", "feedback.overlay")),
-        ("clipboard_restore", ("settings", "delivery.restore_clipboard")),
     ],
 )
 def test_checks_fix_opens_the_setting_row_or_the_dialog(tmp_path, check_id, expected):
@@ -403,10 +402,14 @@ def test_checks_fix_opens_the_setting_row_or_the_dialog(tmp_path, check_id, expe
     asyncio.run(exercise())
 
 
-def test_checks_input_access_has_no_fix_button_and_shows_its_fix_text(tmp_path):
-    report = DoctorReport(
-        (_check("key_injector_ok", "input access", "input", "fail", "x", "Grant access."),), ()
-    )
+@pytest.mark.parametrize(
+    ("check_id", "label"),
+    [("key_injector_ok", "input access"), ("clipboard_restore", "clipboard restore")],
+)
+def test_checks_without_a_setting_have_no_fix_button_and_show_their_fix_text(
+    tmp_path, check_id, label
+):
+    report = DoctorReport((_check(check_id, label, "input", "fail", "x", "Grant access."),), ())
 
     async def exercise():
         app = _app(tmp_path, report)
@@ -879,7 +882,7 @@ def test_checks_defaults_dialog_writes_defaults_with_a_backup_or_cancels(tmp_pat
 async def test_checks_settings_quit_prompts_to_save_draft_changes(tmp_path):
     path = tmp_path / "config.toml"
     editor = ConfigEditor(path)
-    editor.edit("audio.input_device", "alpha microphone")
+    editor.set_value("audio.input_device", "alpha microphone")
     app = _app(tmp_path, DoctorReport((), ()), config_editor=editor)
     async with app.run_test() as pilot:
         await _open_checks(pilot)

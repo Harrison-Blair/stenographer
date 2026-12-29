@@ -37,8 +37,6 @@ def _shown(value: object) -> object:
         return "<unset>"
     if isinstance(value, bool):
         return int(value)
-    if isinstance(value, tuple):
-        return ",".join(f"{item:g}" for item in value)
     return value
 
 
@@ -90,13 +88,11 @@ def _log_banner(cfg: Config, plat: Platform, caps: Capabilities, config_path: Pa
             },
         )
     )
-    asr = cfg.asr
     log.info(
         fmt_event(
             "banner",
             "config_asr",
             model=MODEL_DIRNAME,
-            idle_unload_seconds=asr.idle_unload_seconds,
             cpu_threads=resolve_cpu_threads(plat.physical_core_count()),
         )
     )
@@ -130,10 +126,3 @@ def _log_banner(cfg: Config, plat: Platform, caps: Capabilities, config_path: Pa
         # is the user's own choice, so this warns rather than refuses — but it
         # is never silent.
         log.warning(fmt_event("refine", "remote_host", host=refine_host, leaves_machine=1))
-    log.info(
-        fmt_event(
-            "banner",
-            "config_analytics",
-            enabled=int(cfg.analytics.enabled),
-        )
-    )

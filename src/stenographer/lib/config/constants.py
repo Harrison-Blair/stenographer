@@ -5,12 +5,6 @@ from __future__ import annotations
 
 import re
 
-MIN_SPECTRUM_FLOOR_DBFS = -96.0
-
-
-MAX_SPECTRUM_FLOOR_DBFS = -13.0
-
-
 SOUND_PACK_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 
 
@@ -27,6 +21,3 @@ MAX_VOCABULARY_TERM_CHARS = 64
 
 
 MAX_VOCABULARY_TERMS = 200
-
-
-SpectrumFloor = float | tuple[float, ...]

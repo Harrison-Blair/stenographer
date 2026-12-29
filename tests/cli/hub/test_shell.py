@@ -216,12 +216,12 @@ async def test_shell_open_setting_selects_the_row_and_keeps_unsaved_changes(tmp_
     app = HubApp(IdleServices(), config_editor=ConfigEditor(_config_path(tmp_path)))
     async with app.run_test(size=(150, 45)) as pilot:
         await pilot.pause()
-        app.config_editor.edit("hotkey.binding", "KEY_F9")
-        app.open_setting("asr.idle_unload_seconds")
+        app.config_editor.set_value("hotkey.binding", "KEY_F9")
+        app.open_setting("feedback.volume")
         await pilot.pause()
         assert app.current_mode == "settings"
         assert app.settings_screen.tab == "settings"
-        assert app.config_editor.selected_key == "asr.idle_unload_seconds"
+        assert app.config_editor.selected_key == "feedback.volume"
         assert app.config_editor.config.hotkey.binding == "KEY_F9"
         assert not app.screen.query("#config-prompt-message")
 
@@ -299,9 +299,9 @@ def test_shell_session_release_needs_the_owner(tmp_path):
 @pytest.mark.parametrize(
     ("setting", "key", "expected"),
     [
-        ("hotkey.binding", "enter", "input hotkey.binding"),
+        ("hotkey.binding", "enter", "Hotkey"),
         ("audio.input_device", "enter", "Microphone"),
-        ("asr.idle_unload_seconds", "enter", "input asr.idle_unload_seconds"),
+        ("refine.model", "enter", "input refine.model"),
         ("live.echo_filter", "enter", "toggled live.echo_filter"),
         (None, "r", "probe"),
     ],
@@ -353,7 +353,7 @@ async def test_shell_guard_asks_before_leaving_settings_with_unsaved_changes(
     async with app.run_test(size=(150, 45)) as pilot:
         await pilot.press("3")
         await pilot.pause()
-        app.config_editor.edit("asr.idle_unload_seconds", "5")
+        app.config_editor.set_value("feedback.volume", 0.2)
         if leave == "key":
             await pilot.press("1")
         elif leave == "click":
@@ -364,23 +364,23 @@ async def test_shell_guard_asks_before_leaving_settings_with_unsaved_changes(
         assert _prompt_text(app) == "Save or discard unsaved configuration changes?"
         await pilot.click(f"#choice-{choice}")
         await pilot.pause()
-        saved = Config.load(path).asr.idle_unload_seconds
+        saved = Config.load(path).feedback.volume
         if choice == "stay":
             assert app.current_mode == "settings"
             assert app.config_editor.dirty
-            assert saved == Config.defaults().asr.idle_unload_seconds
+            assert saved == Config.defaults().feedback.volume
         else:
             assert app.current_mode == destination
             assert not app.config_editor.dirty
-            expected = 5 if choice == "save" else Config.defaults().asr.idle_unload_seconds
+            expected = 0.2 if choice == "save" else Config.defaults().feedback.volume
             assert saved == expected
-            assert app.config_editor.config.asr.idle_unload_seconds == expected
+            assert app.config_editor.config.feedback.volume == expected
 
 
 @pytest.mark.parametrize(
     ("key", "label", "destination", "expected"),
     [
-        ("s", "[s] Save", "record", 5),
+        ("s", "[s] Save", "record", 0.2),
         ("d", "[d] Discard", "record", None),
         ("escape", "[esc] Stay", "settings", None),
     ],
@@ -393,15 +393,15 @@ async def test_shell_guard_buttons_print_their_keys_and_the_keys_choose(
     async with app.run_test(size=(150, 45)) as pilot:
         await pilot.press("3")
         await pilot.pause()
-        app.config_editor.edit("asr.idle_unload_seconds", "5")
+        app.config_editor.set_value("feedback.volume", 0.2)
         await pilot.press("1")
         await pilot.pause()
         assert label in _screen_rows_text(app)
         await pilot.press(key)
         await pilot.pause()
         assert app.current_mode == destination
-        default = Config.defaults().asr.idle_unload_seconds
-        assert Config.load(path).asr.idle_unload_seconds == (expected or default)
+        default = Config.defaults().feedback.volume
+        assert Config.load(path).feedback.volume == (expected or default)
         assert app.config_editor.dirty is (destination == "settings")
 
 
@@ -414,7 +414,7 @@ async def test_shell_guard_runs_on_quit_from_settings(tmp_path):
     app = HubApp(IdleServices(), config_editor=ConfigEditor(path))
     async with app.run_test(size=(150, 45)) as pilot:
         await pilot.press("3")
-        app.config_editor.edit("asr.idle_unload_seconds", "5")
+        app.config_editor.set_value("feedback.volume", 0.2)
         await pilot.press("q")
         await pilot.pause()
         assert _prompt_text(app) == "Save or discard unsaved configuration changes?"

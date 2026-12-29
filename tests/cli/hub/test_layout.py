@@ -410,11 +410,6 @@ async def _open_settings_row(pilot, app):
     return "#config-input"
 
 
-async def _open_settings_search(pilot, app):
-    await pilot.press("3", "slash")
-    return "#config-prompt-input"
-
-
 async def _open_vocabulary_add(pilot, app):
     await pilot.press("3")
     await pilot.pause()
@@ -441,7 +436,6 @@ async def _open_library_export(pilot, app):
         _open_library_search,
         _open_transcribe_search,
         _open_settings_row,
-        _open_settings_search,
         _open_vocabulary_add,
         _open_library_rename,
         _open_library_export,
@@ -542,7 +536,7 @@ async def test_footer_hints_fit_on_every_screen_at_120_columns(tmp_path):
             app.show_screen(screen)
             await pilot.pause()
             assert_fits(screen)
-        await pilot.press("enter")
+        await _open_settings_row(pilot, app)
         await pilot.pause()
         assert_fits("settings row input")
         await pilot.press("escape", "left")
@@ -575,8 +569,8 @@ async def test_settings_rows_show_no_description_and_values_use_the_free_width(t
         # Label, marks and value only: the row ends with its value.
         row = _fields(app)[0]
         text = _screen_text(app)
-        key_row = next(line for line in text.splitlines() if "Dictation key" in line)
-        assert key_row.split("│")[1].split() == ["▶", "Dictation", "key", "KEY_RIGHTALT"]
+        key_row = next(line for line in text.splitlines() if "Hotkey" in line)
+        assert key_row.split("│")[1].split() == ["▶", "Hotkey", "Right", "Alt", "▾"]
         for sentence in ("Dictation binding", "Playback volume", "applies to new sessions"):
             assert sentence not in text
 
@@ -590,14 +584,14 @@ async def test_settings_row_shows_no_note_while_its_input_is_open(tmp_path):
     services, _created = _services(tmp_path)
     app = _app(tmp_path, services)
     async with app.run_test(size=(150, 45)) as pilot:
-        await pilot.press("3", "enter")
+        await _open_settings_row(pilot, app)
         await pilot.pause()
-        row = next(line for line in _screen_text(app).splitlines() if "Dictation key" in line)
+        row = next(line for line in _screen_text(app).splitlines() if "Cleanup server" in line)
         assert "editing" not in row
         assert "enter keeps" not in row
         await pilot.press("escape")
         await pilot.pause()
-        row = next(line for line in _screen_text(app).splitlines() if "Dictation key" in line)
+        row = next(line for line in _screen_text(app).splitlines() if "Cleanup server" in line)
         assert "editing" not in row
 
 

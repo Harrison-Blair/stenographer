@@ -2,7 +2,7 @@
 """The startup banner: every configured key is reported, and prose is never logged.
 
 The banner is the only record of what the daemon was actually configured with,
-so each of its six lines is asserted field by field.
+so each of its lines is asserted field by field.
 """
 
 from __future__ import annotations
@@ -60,12 +60,11 @@ def test_overlay_backend_name_reports_disabled_available_and_unavailable():
         (None, "<unset>"),
         (True, 1),
         (False, 0),
-        ((-60.0, -55.5), "-60,-55.5"),
         ("hw:1,0", "hw:1,0"),
         (0.35, 0.35),
     ],
 )
-def test_shown_renders_unset_bool_and_profile_values_visibly(value, expected):
+def test_shown_renders_unset_and_bool_values_visibly(value, expected):
     assert _shown(value) == expected
 
 
@@ -83,7 +82,6 @@ def test_banner_reports_build_backends_and_every_configured_key(caplog):
         "config_asr",
         "config_feedback",
         "config_refine",
-        "config_analytics",
     }
     assert f"version={__version__}" in lines["build"]
     assert "platform=testhost" in lines["build"]
@@ -93,48 +91,29 @@ def test_banner_reports_build_backends_and_every_configured_key(caplog):
     assert "cue_player=pulse" in lines["backends"]
     assert f" binding={cfg.hotkey.binding}" in lines["config_hotkey"]
     assert "model=bark-pro-int8" in lines["config_asr"]
-    assert f"idle_unload_seconds={cfg.asr.idle_unload_seconds}" in lines["config_asr"]
     assert f"sound_pack={cfg.feedback.sound_pack}" in lines["config_feedback"]
-    assert f"enabled={int(cfg.analytics.enabled)}" in lines["config_analytics"]
 
 
 def test_banner_reports_unset_optionals_rather_than_dropping_their_keys(caplog):
     defaults = Config.defaults()
     cfg = dataclasses.replace(
         defaults,
-        hotkey=dataclasses.replace(defaults.hotkey, cancel_binding=None),
         audio=dataclasses.replace(defaults.audio, input_device=None),
-        feedback=dataclasses.replace(defaults.feedback, spectrum_floor_dbfs=None),
     )
     caps = _capabilities(cue_player=None, overlay=OverlayCapability.disabled())
 
     lines = _banner(caplog, cfg, caps)
 
-    assert "cancel_binding=<unset>" in lines["config_hotkey"]
     assert "input_device=<unset>" in lines["config_audio"]
-    assert "spectrum_floor_dbfs=<unset>" in lines["config_feedback"]
     assert "cue_player=<unset>" in lines["backends"]
     assert "overlay=disabled" in lines["backends"]
 
 
-def test_banner_reports_a_calibrated_profile_as_its_own_values(caplog):
-    defaults = Config.defaults()
-    profile = (-61.0, -60.5)
-    cfg = dataclasses.replace(
-        defaults,
-        feedback=dataclasses.replace(defaults.feedback, spectrum_floor_dbfs=profile),
-    )
-
-    lines = _banner(caplog, cfg, _capabilities())
-
-    assert "spectrum_floor_dbfs=-61,-60.5" in lines["config_feedback"]
-
-
-def test_banner_asr_line_reports_exactly_the_model_the_asr_key_and_the_threads(caplog):
+def test_banner_asr_line_reports_exactly_the_model_and_the_threads(caplog):
     lines = _banner(caplog, Config.defaults(), _capabilities(), _platform(6))
 
     fields = [part.partition("=")[0] for part in lines["config_asr"].split()[2:]]
-    assert fields == ["model", "idle_unload_seconds", "cpu_threads"]
+    assert fields == ["model", "cpu_threads"]
 
 
 def test_banner_reports_the_resolved_thread_count_from_the_host_core_count(caplog):

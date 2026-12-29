@@ -47,11 +47,7 @@ def _refine(
 
     if not args.refine:
         return text
-    refiner = build_refiner(
-        cfg.refine,
-        idle_unload_seconds=cfg.asr.idle_unload_seconds,
-        enabled=True,
-    )
+    refiner = build_refiner(cfg.refine, enabled=True)
     if refiner is None or not refiner.will_refine(text):
         return text
     refined = refiner.refine(text)

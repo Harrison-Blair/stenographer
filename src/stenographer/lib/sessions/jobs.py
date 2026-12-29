@@ -286,10 +286,7 @@ class SessionJobs:
         return lines
 
     def _make_worker(self) -> Worker:
-        return self._worker_factory(
-            self._config.asr,
-            transport=self._platform.asr_transport(),
-        )
+        return self._worker_factory(transport=self._platform.asr_transport())
 
     def _decode_source(self, path: Path) -> Generator[np.ndarray]:
         if self._media_decoder is not None:

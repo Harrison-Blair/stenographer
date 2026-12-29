@@ -72,14 +72,14 @@ def test_rejected_configuration_reports_the_key_error_and_exits_seventy_eight(
     monkeypatch,
 ):
     path = tmp_path / "config.toml"
-    path.write_text("[stenographer.asr]\nidle_unload_seconds = -1\n", encoding="utf-8")
+    path.write_text("[stenographer.feedback]\nvolume = 2\n", encoding="utf-8")
     monkeypatch.setenv("STENOGRAPHER_CONFIG", str(path))
     console = Console(io.StringIO(), io.StringIO(), io.StringIO())
 
     code = load_document(console, interrupt_message="sounds interrupted")
 
     assert code == 78
-    assert "idle_unload_seconds" in console.stderr.getvalue()
+    assert "feedback.volume" in console.stderr.getvalue()
     assert console.stdout.getvalue() == ""
 
 

@@ -4,33 +4,45 @@
 from __future__ import annotations
 
 import pathlib
-from dataclasses import fields, replace
+from dataclasses import replace
+from typing import NamedTuple
 
 from stenographer.lib.config.document import ConfigDocument, SaveResult
 from stenographer.lib.config.errors import ConfigError
 from stenographer.lib.config.models import Config
 
-_LABELS = {
-    "hotkey.binding": "Dictation key",
-    "hotkey.cancel_binding": "Cancel key",
-    "audio.input_device": "Microphone",
-    "asr.idle_unload_seconds": "Idle unload",
-    "live.echo_filter": "Echo filter",
-    "refine.enabled": "Refine",
-    "refine.host": "Host",
-    "refine.model": "Model",
-    "refine.vocabulary": "Vocabulary",
-    "feedback.volume": "Volume",
-    "feedback.overlay": "Overlay",
-    "feedback.spectrum_floor_dbfs": "Meter floor dBFS",
-    "feedback.sound_pack": "Sound pack",
-    "analytics.enabled": "Usage history",
-    "delivery.restore_clipboard": "Restore clipboard",
+
+class Setting(NamedTuple):
+    """One row of the settings page; ``kind`` is its control."""
+
+    key: str
+    group: str
+    label: str
+    kind: str
+
+
+# Every setting, in the order of the page.
+SETTINGS = (
+    Setting("hotkey.binding", "Dictation", "Hotkey", "choice"),
+    Setting("audio.input_device", "Dictation", "Microphone", "device"),
+    Setting("refine.enabled", "Dictation", "Clean up text", "toggle"),
+    Setting("refine.vocabulary", "Dictation", "Vocabulary", "list"),
+    Setting("refine.model", "Dictation", "Cleanup model", "text"),
+    Setting("refine.host", "Dictation", "Cleanup server", "text"),
+    Setting("feedback.volume", "Feedback", "Sound volume", "choice"),
+    Setting("feedback.sound_pack", "Feedback", "Sound pack", "choice"),
+    Setting("feedback.overlay", "Feedback", "Status pill", "toggle"),
+    Setting("live.echo_filter", "Recording", "Echo filter", "toggle"),
+)
+_KEYS = tuple(setting.key for setting in SETTINGS)
+_BY_KEY = {setting.key: setting for setting in SETTINGS}
+_HOTKEYS = {
+    "KEY_RIGHTALT": "Right Alt",
+    "KEY_RIGHTCTRL": "Right Ctrl",
+    "KEY_RIGHTSHIFT": "Right Shift",
+    "KEY_F13": "F13",
 }
-_UNITS = {"asr.idle_unload_seconds": "s"}
-_DEVICE_KEYS = frozenset({"audio.input_device"})
-# Keys whose value is not a single number although the default is one.
-_TEXT_KEYS = frozenset({"feedback.spectrum_floor_dbfs"})
+_VOLUMES = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
 
 
 class ConfigEditor:
@@ -44,9 +56,7 @@ class ConfigEditor:
         self._saved: Config | None = None
         self._defaults = Config.defaults()
         self._undo: list[Config] = []
-        self.shown_keys: tuple[str, ...] | None = None
-        self.key_index = 0
-        self.search_term = ""
+        self.selected_key = _KEYS[0]
         try:
             self.document = ConfigDocument.load(self.path)
         except ConfigError as exc:
@@ -65,74 +75,14 @@ class ConfigEditor:
 
     @property
     def unsaved_change_count(self) -> int:
-        return sum(self.is_changed(key) for key in self.all_keys)
-
-    @property
-    def all_keys(self) -> tuple[str, ...]:
-        """Return every dotted key in the order of the configuration model."""
-        if self.config is None:
-            return ()
-        return tuple(
-            f"{group.name}.{key.name}"
-            for group in fields(self.config)
-            for key in fields(getattr(self.config, group.name))
-        )
-
-    @property
-    def visible_keys(self) -> tuple[str, ...]:
-        """Return the search matches of every tab, else the shown keys in their order."""
-        if self.search_term:
-            term = self.search_term.casefold()
-            return tuple(
-                key
-                for key in self.all_keys
-                if term in key.casefold() or term in self.label(key).casefold()
-            )
-        if self.shown_keys is not None:
-            return self.shown_keys
-        return self.all_keys
-
-    @property
-    def selected_key(self) -> str | None:
-        keys = self.visible_keys
-        if not keys:
-            return None
-        self.key_index = max(0, min(self.key_index, len(keys) - 1))
-        return keys[self.key_index]
-
-    def show_keys(self, keys: tuple[str, ...]) -> None:
-        """Show only ``keys`` (one settings tab) in order and select the first one."""
-        self.shown_keys = tuple(keys)
-        self.search_term = ""
-        self.key_index = 0
+        return sum(self.is_changed(key) for key in _KEYS)
 
     def select(self, dotted_key: str) -> None:
-        """Select a shown key; an unknown or hidden key raises ``KeyError``."""
-        keys = self.visible_keys
-        if dotted_key not in keys:
-            raise KeyError(dotted_key)
-        self.key_index = keys.index(dotted_key)
+        """Select a setting; an unknown key raises ``KeyError``."""
+        self.selected_key = _BY_KEY[dotted_key].key
 
     def move_key(self, offset: int) -> None:
-        count = len(self.visible_keys)
-        if count:
-            self.key_index = (self.key_index + offset) % count
-
-    def search(self, term: str) -> bool:
-        """Show the keys of every tab whose name matches; false keeps the tab."""
-        self.search_term = term.strip()
-        self.key_index = 0
-        if self.search_term and self.visible_keys:
-            return True
-        self.search_term = ""
-        return False
-
-    def clear_search(self) -> bool:
-        if not self.search_term:
-            return False
-        self.search_term = ""
-        self.key_index = 0
-        return True
+        self.selected_key = _KEYS[(_KEYS.index(self.selected_key) + offset) % len(_KEYS)]
 
     def value(self, dotted_key: str) -> object:
         if self.config is None:
@@ -149,44 +99,44 @@ class ConfigEditor:
         return self.value(dotted_key) != self._get(self._saved, dotted_key)
 
     def label(self, dotted_key: str) -> str:
-        return _LABELS[dotted_key]
-
-    def unit(self, dotted_key: str) -> str:
-        return _UNITS.get(dotted_key, "")
+        return _BY_KEY[dotted_key].label
 
     def kind(self, dotted_key: str) -> str:
-        """Return the control of a key: toggle, number, text, choice, device or list."""
-        if dotted_key == "refine.vocabulary":
-            return "list"
-        if dotted_key in _DEVICE_KEYS:
-            return "device"
+        """Return the control of a key: toggle, text, choice, device or list."""
+        return _BY_KEY[dotted_key].kind
+
+    def choices(self, dotted_key: str) -> tuple[tuple[object, str], ...]:
+        """Return ``(config value, shown text)`` for each option of a choice key.
+
+        The draft value is always an option. The saved value of the hotkey and the
+        volume is one too, or another choice would hide it.
+        """
+        draft = self.value(dotted_key)
         if dotted_key == "feedback.sound_pack":
-            return "choice"
-        default = self.default(dotted_key)
-        if isinstance(default, bool):
-            return "toggle"
-        if isinstance(default, int | float) and dotted_key not in _TEXT_KEYS:
-            return "number"
-        return "text"
+            from stenographer.lib.sounds.packs import discover_sound_packs
 
-    def choices(self, dotted_key: str) -> tuple[str, ...]:
-        """Return the allowed values of a choice key; the current value is always one."""
-        from stenographer.lib.sounds.packs import discover_sound_packs
+            values = (*discover_sound_packs(self.path.parent), draft)
+        else:
+            options = _HOTKEYS if dotted_key == "hotkey.binding" else _VOLUMES
+            values = (*options, draft, self._get(self._saved, dotted_key))
+        return tuple((value, self.text(dotted_key, value)) for value in dict.fromkeys(values))
 
-        values = discover_sound_packs(self.path.parent)
-        current = str(self.value(dotted_key))
-        return values if current in values else (*values, current)
+    @staticmethod
+    def text(dotted_key: str, value: object) -> str:
+        """Return the words of the page for a value."""
+        if isinstance(value, bool):
+            return "on" if value else "off"
+        match dotted_key:
+            case "hotkey.binding":
+                return _HOTKEYS.get(value, value)
+            case "feedback.volume":
+                return f"{value * 100:g} %" if value else "Off"
+        return str(value)
 
     def backups(self) -> tuple[pathlib.Path, ...]:
         """Return the timestamped backups of the config file, oldest first."""
         found = self.path.parent.glob(f"{self.path.name}.bak-*")
         return tuple(sorted(found, key=lambda path: path.name))
-
-    def edit(self, dotted_key: str, raw_value: str) -> None:
-        if self.config is None or self.document is None:
-            raise RuntimeError("configuration is read-only")
-        old_value = self.value(dotted_key)
-        self.set_value(dotted_key, self._parse_value(raw_value, old_value, dotted_key))
 
     def set_value(self, dotted_key: str, value: object) -> None:
         """Validate the draft with ``value``; a change becomes one undo step."""
@@ -236,26 +186,3 @@ class ConfigEditor:
     def _get(config: Config, dotted_key: str) -> object:
         group, _, key = dotted_key.partition(".")
         return getattr(getattr(config, group), key)
-
-    @staticmethod
-    def _parse_value(raw_value: str, current: object, dotted_key: str) -> object:
-        value = raw_value.strip()
-        if dotted_key == "feedback.spectrum_floor_dbfs":
-            if "," in value:
-                return tuple(float(part.strip()) for part in value.split(","))
-            return float(value)
-        if isinstance(current, int):
-            return int(value)
-        if isinstance(current, float):
-            return float(value)
-        if current is None:
-            return value or None
-        return raw_value
-
-    @staticmethod
-    def format_value(value: object) -> str:
-        if isinstance(value, bool):
-            return "on" if value else "off"
-        if isinstance(value, tuple):
-            return ", ".join(str(item) for item in value)
-        return str(value)

@@ -57,8 +57,6 @@ def _create_session(cfg: Config, platform: Platform, *, pids: Callable[[], Seque
 
 
 def create_session(cfg: Config, platform: Platform, *, pids: Callable[[], Sequence[int]] = tuple):
-    if not cfg.analytics.enabled:
-        return Collection()
     try:
         return Collection(session=_create_session(cfg, platform, pids=pids))
     except Exception:

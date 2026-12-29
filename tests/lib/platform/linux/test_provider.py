@@ -40,6 +40,7 @@ def test_provider_builds_an_evdev_listener_without_touching_a_device():
         binding=frozenset({97}),
         on_binding_start=lambda: None,
         cancel=frozenset({1}),
+        on_cancel=lambda: None,
     )
     assert isinstance(listener, EvdevHotkeyListener)
     # Construction is inert: devices are detected and opened by start(), not here.

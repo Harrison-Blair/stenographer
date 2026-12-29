@@ -142,7 +142,7 @@ async def test_hub_sections_and_dialogs_do_not_paint_backgrounds(tmp_path):
         _painted_backgrounds(app, "Quit dialog", errors)
         await pilot.press("escape")
 
-        app.push_screen(ConfigPrompt("Edit a value", initial="value"))
+        app.push_screen(ConfigPrompt("Save the changes?", choices=(("Stay", "stay"),)))
         await pilot.pause()
         _painted_backgrounds(app, "Config dialog", errors)
         await pilot.press("escape")
