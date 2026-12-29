@@ -328,6 +328,8 @@ Limits:
 - With headphones there is no echo to remove. Turn the filter off to save CPU time.
 - The filter does not remove your voice from system audio, for example a call
   that plays your own voice back.
+- A busy computer can lose a piece of audio. Until stenographer corrects this,
+  30 to 60 s later, words from the speakers can get into the microphone transcript.
 
 ### Speaker labels
 
@@ -360,7 +362,10 @@ created only for sources that were active during the session:
 
 - `mic.flac` and `system.flac` contain 16 kHz, mono, FLAC `PCM_24` audio.
   Audio is flushed as the session runs. A source that is off during part of
-  the session has silence for that time in its file.
+  the session has silence for that time in its file. A source that loses audio
+  gets a silence of the lost length 30 to 60 s after the loss, also with the
+  Echo filter off. The silence can interrupt a word. Line times after it are
+  right again.
 - `transcript.jsonl` contains one JSON object per recognized phrase. Each
   object has `start`, `end`, `wall` (UTC), `source`, `speaker_id`, `label`, and
   `text` fields. Speaker rename events are also recorded.

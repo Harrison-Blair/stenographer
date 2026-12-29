@@ -677,7 +677,17 @@ class LiveSession:
                 if not self._active[source] or self._paused or self._stopped:
                     return
                 self._source_seen[source] = True
-                self._watch.block(source, self._monotonic())
+                lost = self._watch.block(source, self._monotonic(), samples.size)
+                if lost:
+                    self._accept_samples(source, np.zeros(lost, dtype=np.float32))
+                    log.info(
+                        fmt_event(
+                            "live",
+                            "audio_gap_filled",
+                            source=source,
+                            seconds=round(lost / _SAMPLE_RATE, 3),
+                        )
+                    )
                 rms = float(np.sqrt(np.mean(np.square(samples)))) if samples.size else 0.0
                 self._levels[source] = 20 * math.log10(rms) if rms > 0 else float("-inf")
                 self._accept_samples(source, samples)
