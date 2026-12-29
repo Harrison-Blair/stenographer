@@ -314,6 +314,23 @@ def test_every_start_arms_the_timer_that_ends_the_recording(monkeypatch, daemon_
     assert "recorder: max_duration_stop" in daemon_logs.text
 
 
+def test_the_max_duration_timer_counts_from_the_press(monkeypatch):
+    platform = _TrackerPlatform()
+    daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
+    try:
+        start = daemon._recorder.start
+
+        def slow_start(**kwargs):
+            time.sleep(0.2)
+            start(**kwargs)
+
+        monkeypatch.setattr(daemon._recorder, "start", slow_start)
+        daemon.on_toggle_press()
+        assert 599.0 < daemon._max_timer.interval <= 599.8
+    finally:
+        daemon.stop()
+
+
 def test_stop_closes_a_recording_whose_key_was_released_as_cancelled(daemon_logs):
     # No key is held to end the recording, so shutdown owes it the one summary line.
     daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0))
