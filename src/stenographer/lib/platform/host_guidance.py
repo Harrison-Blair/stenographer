@@ -40,6 +40,10 @@ class HostGuidance:
     service_start_command: str
     service_restart_command: str
     service_log_command: str
+    release_update_command: str
+    """What installs the newest release over a release build."""
+    source_update_command: str
+    """What updates a source build, run in its source folder."""
     run_with_config: Callable[[str], str]
     """Build the shell line that runs the daemon against an explicit config path."""
     clipboard_read_fix_hints: Mapping[str, str] = field(default_factory=dict)

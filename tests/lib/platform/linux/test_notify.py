@@ -122,6 +122,17 @@ def test_notifier_spawns_notify_send_at_critical_urgency(tmp_path, monkeypatch):
     assert argv[argv.index("-i") + 1].endswith("stenographer.png")
 
 
+def test_notifier_spawns_a_titled_notice_at_normal_urgency(tmp_path, monkeypatch):
+    record = tmp_path / "argv"
+    _stub_notify_send(tmp_path, record)
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    NotifySendNotifier().info("Stenographer 1.2.3 is ready", "git pull && scripts/reinstall.sh")
+    argv = _wait_for_argv(record, "git pull && scripts/reinstall.sh")
+    assert argv[argv.index("-u") + 1] == "normal"
+    assert argv[-2] == "Stenographer 1.2.3 is ready"
+
+
 def test_notifier_drops_the_icon_when_the_bundled_asset_cannot_be_read(
     tmp_path, monkeypatch, caplog
 ):

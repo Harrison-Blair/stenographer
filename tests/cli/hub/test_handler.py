@@ -7,6 +7,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 import time
 from io import StringIO
 from types import SimpleNamespace
@@ -218,6 +219,34 @@ def _prepare_hub(monkeypatch, tmp_path, run_app):
     )
     monkeypatch.setattr(handler, "_run_app", run_app)
     return handler
+
+
+def test_a_blocked_release_check_delays_neither_start_nor_quit(monkeypatch, tmp_path):
+    started, unblock = threading.Event(), threading.Event()
+    checks = []
+
+    def blocked_check(platform):
+        checks.append((platform, threading.current_thread()))
+        started.set()
+        unblock.wait(timeout=30)
+
+    opened = []
+    handler = _prepare_hub(
+        monkeypatch, tmp_path, lambda _services, _editor: opened.append(started.wait(timeout=5))
+    )
+    platform = handler.current_platform()
+    monkeypatch.setattr(handler, "current_platform", lambda: platform)
+    monkeypatch.setattr(handler, "notify_newer_release", blocked_check)
+    try:
+        assert handler.cmd_hub(SimpleNamespace()) == 0
+        assert opened == [True]
+        [(checked_platform, thread)] = checks
+        assert checked_platform is platform
+        assert thread.is_alive()
+        # The interpreter waits for every other thread at exit.
+        assert thread.daemon
+    finally:
+        unblock.set()
 
 
 def _wait_for_log_line(path, text):

@@ -202,6 +202,11 @@ reliable total work estimate. Full tool output goes to `dist/build.log` /
 `dist/install.log` (dumped on failure); pass `--verbose` to stream the raw
 output instead.
 
+`scripts/build.sh` also writes the newest release tag of the built commit to
+`build/base_release`, and the spec bundles that file. The hub of a source build
+compares it with the newest release; see [new releases](hub.md#new-releases). In
+a clone without release tags, the build succeeds and the hub does not check.
+
 If overlay backend imports fail in a source installation, force a fresh build
 and immediately install it by running:
 

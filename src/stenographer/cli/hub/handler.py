@@ -7,6 +7,7 @@ import argparse
 import logging
 import os
 import sys
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -21,6 +22,7 @@ from stenographer.lib.logging.pipeline import (
     log_failure,
 )
 from stenographer.lib.platform import current_platform
+from stenographer.lib.updates.release_check import notify_newer_release
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +89,10 @@ def cmd_hub(_args: argparse.Namespace) -> int:
             print(f"stenographer: could not prepare the ASR worker: {exc}", file=sys.stderr)
             return 1
         log.info(fmt_event("hub", "worker_ready"))
+    # A daemon thread, never joined: a slow request must not delay start or quit.
+    threading.Thread(
+        target=notify_newer_release, args=(platform,), name="release-check", daemon=True
+    ).start()
     try:
         with _terminal_only_for_app():
             _run_app(services, config_editor)
