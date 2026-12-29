@@ -320,6 +320,9 @@ async def test_pilot_the_hub_takes_no_input_while_it_cancels_the_file_job(tmp_pa
     services.cancel_entered, services.cancel_release = threading.Event(), threading.Event()
     app = make_app(tmp_path, services)
     async with app.run_test() as pilot:
+        await pilot.pause()
+        x, y = app.screen.query_one("#nav-settings").region.offset
+        settings_tab = (x + 3, y)
         await pilot.press("q")
         await pilot.press("y")
         try:
@@ -330,7 +333,7 @@ async def test_pilot_the_hub_takes_no_input_while_it_cancels_the_file_job(tmp_pa
             assert "Canceling the file job..." in _screen_text(app)
             await pilot.press("3", "2", "space", "question_mark", "escape", "enter")
             await pilot.press("q", "ctrl+c", "ctrl+q")
-            await pilot.click(offset=(2, 1))
+            await pilot.click(offset=settings_tab)
             await pilot.pause()
             assert app.screen is covering
             assert app.current_mode == "record"
@@ -367,3 +370,48 @@ async def test_pilot_a_file_job_that_cannot_cancel_keeps_the_hub_open(tmp_path):
         await pilot.press("3")
         assert app.current_mode == "settings"
         assert app.screen is app.settings_screen
+
+
+async def test_pilot_a_late_device_list_does_not_open_over_the_cancel_of_a_file_job(tmp_path):
+    services = FakeServices()
+    services.files_running = True
+    services.cancel_entered, services.cancel_release = threading.Event(), threading.Event()
+    listing, listed = threading.Event(), threading.Event()
+
+    def input_devices():
+        listing.set()
+        listed.wait(5)
+        return []
+
+    def refuse():
+        services.cancel_entered.set()
+        services.cancel_release.wait(5)
+        raise OSError("the worker does not answer")
+
+    services.input_devices = input_devices
+    services.next_device = services.next_device_label = None
+    services.cancel_files = refuse
+    app = make_app(tmp_path, services)
+    async with app.run_test() as pilot:
+        await pilot.press("d")
+        try:
+            assert await asyncio.to_thread(listing.wait, 1)
+            await pilot.press("q")
+            await pilot.press("y")
+            assert await asyncio.to_thread(services.cancel_entered.wait, 1)
+            await pilot.pause()
+            covering = app.screen
+            listed.set()
+            await app.workers.wait_for_complete(
+                [worker for worker in app.workers if worker.group == "device-list"]
+            )
+            await pilot.pause()
+            assert app.screen is covering
+        finally:
+            listed.set()
+            services.cancel_release.set()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert app.screen is app.record_screen
+        await pilot.press("3")
+        assert app.current_mode == "settings"

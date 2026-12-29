@@ -693,6 +693,9 @@ class RecordScreen(HubScreen):
         app = self.app
         services = app.services
         devices = await asyncio.to_thread(services.input_devices)
+        # The user may have left or quit during the query; a late dialog would cover that screen.
+        if app.screen is not self:
+            return
         setting = app.current_config().audio.input_device
         choices: tuple[tuple[str | None, str | None], ...] = ((None, None), *devices)
         current = services.next_device
