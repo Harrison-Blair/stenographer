@@ -185,6 +185,9 @@ one another.
   Re-diarize, and Re-transcribe.
   The echo filter (`live.echo_filter`, default on) keeps system audio that the
   speakers play out of the microphone transcript.
+  If the computer loses more than 0.05 s of audio in total during a recording,
+  Record adds a silence of that length 30 to 60 s later, also with the echo filter
+  off, so that later line times are right.
   `o` opens the saved session in
   Library. Use `v` for mixed or split transcripts, `m` or `s` to toggle audio
   sources, and `d` to choose the input device for this run. Scroll with `up`/`down`,
