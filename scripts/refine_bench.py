@@ -43,7 +43,7 @@ SAMPLES: dict[str, str] = {
         "so i i think the the main problem is that we we keep rebuilding the whole index "
         "every every time somebody saves a file"
     ),
-    # Spoken enumeration of three items.
+    # Spoken enumeration of three items: stays in running text.
     "list": (
         "three things for today um first fix the overlay bug second write the release "
         "notes and third run the acceptance pass on the laptop"
@@ -53,14 +53,14 @@ SAMPLES: dict[str, str] = {
         "so for the demo we need uh the slides the recording and the budget sheet "
         "actually no not the budget sheet just the slides and the recording"
     ),
-    # Ordinal steps inside a longer message: each step becomes its own line,
-    # keeping first/second/third as the numbering, with no "- " and no digits.
+    # Ordinal steps inside a longer message: the steps stay in running text,
+    # keeping first/second/third, with no "- " and no digits.
     "ordinals": (
         "Hey, quick one about the crash. I can reproduce it every time now. First, start the "
         "daemon with refine on. Second, cancel an utterance during the refining pill. Third, "
         "dictate again and it hangs. Let me know if you need logs. "
     ),
-    # Two topics: must become two paragraphs.
+    # Two topics: must stay one paragraph.
     "topic_shift": (
         "so the encoder is finally done i got the last of the timing tests passing this "
         "morning and it's about twenty percent faster than the old one and then "

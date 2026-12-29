@@ -2,7 +2,7 @@
 """Local cleanup of a finished transcript through a local Ollama model.
 
 The stage is on by default and always fails open: any timeout, transport
-error, malformed reply, or suspicious output delivers the locally formatted
+error, malformed reply, or suspicious output delivers the local
 transcript unchanged. Nothing in this package logs, raises, or persists
 transcript text; only counts, durations, and outcome names leave it.
 """

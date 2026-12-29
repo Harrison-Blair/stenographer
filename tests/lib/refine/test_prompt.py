@@ -15,28 +15,14 @@ import pytest
 from stenographer.lib.refine.prompt import FEW_SHOT_EXAMPLES
 from stenographer.lib.refine.response import guard
 
-_ORDINAL_LINE = re.compile(r"^(?:And )?(First|Second|Third|Then|Next|Finally)\b", re.IGNORECASE)
-
 
 @pytest.mark.parametrize(("spoken", "cleaned"), FEW_SHOT_EXAMPLES)
 def test_every_example_answer_passes_the_guard_against_its_own_input(spoken, cleaned):
     assert guard(spoken, cleaned) == cleaned
 
 
-def test_an_example_shows_ordinal_steps_as_lines_that_keep_their_own_words():
-    """Ordinal words are the numbering. Seen to FAIL before the example existed:
-    the model then either kept the steps in one paragraph or produced
-    ``- first ...`` bullets, and a ``1.`` marker would be refused as an added
-    numeral anyway."""
-    answers = [cleaned for _, cleaned in FEW_SHOT_EXAMPLES]
-    ordinal_answers = [
-        cleaned
-        for cleaned in answers
-        if sum(bool(_ORDINAL_LINE.match(line)) for line in cleaned.splitlines()) >= 3
-    ]
-
-    assert ordinal_answers, "no example demonstrates an ordinal sequence"
-    for cleaned in ordinal_answers:
-        lines = cleaned.splitlines()
-        assert not any(line.startswith("- ") for line in lines)
-        assert not any(re.match(r"^\s*\d+[.)]", line) for line in lines)
+@pytest.mark.parametrize(("spoken", "cleaned"), FEW_SHOT_EXAMPLES)
+def test_every_example_answer_is_plain_running_text(spoken, cleaned):
+    """The cleanup adds no lists and no paragraph breaks."""
+    assert "\n" not in cleaned
+    assert not re.match(r"\s*(?:[-*\u2022]|\d+[.)])\s", cleaned)
