@@ -11,10 +11,10 @@ from stenographer.lib.config.errors import ConfigError
 from stenographer.lib.config.models import Config
 
 _LABELS = {
-    "hotkey.binding": "Agent key",
+    "hotkey.binding": "Dictation key",
     "hotkey.cancel_binding": "Cancel key",
     "hotkey.mode": "Hotkey mode",
-    "hotkey.general_binding": "General key",
+    "hotkey.general_binding": "Second dictation key",
     "audio.input_device": "Microphone",
     "asr.idle_unload_seconds": "Idle unload",
     "live.echo_filter": "Echo filter",
@@ -27,7 +27,6 @@ _LABELS = {
     "feedback.spectrum_floor_dbfs": "Meter floor dBFS",
     "feedback.sound_pack": "Sound pack",
     "analytics.enabled": "Usage history",
-    "delivery.copy_original": "Copy original",
     "delivery.restore_clipboard": "Restore clipboard",
 }
 _UNITS = {"asr.idle_unload_seconds": "s"}

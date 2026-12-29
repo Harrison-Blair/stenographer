@@ -11,7 +11,6 @@ import pytest
 from stenographer.lib.contracts.overlay_state import OverlayState
 from stenographer.lib.daemon.pipeline import UtterancePipeline
 from stenographer.lib.delivery.timings import DeliveryTimings
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.transcribe.errors import WorkerError, WorkerPathologicalError
 from stenographer.lib.transcribe.results import TranscriptionResult
 from stenographer.lib.transcribe.utterance_record import UtteranceRecord
@@ -106,9 +105,7 @@ def test_no_vad_speech_ends_silent_with_the_empty_failure_label():
     pipeline, reported = _pipeline(daemon, speech_seconds=no_speech)
     record = _record()
 
-    assert pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT) == (
-        "SILENT"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == ("SILENT")
     [checked] = heard
     assert checked is _SPEECH
     assert daemon._worker.utterances == []
@@ -126,9 +123,7 @@ def test_vad_speech_sends_the_whole_capture_to_the_decoder():
     pipeline, _reported = _pipeline(daemon, speech_seconds=lambda _samples: 0.5)
     record = _record()
 
-    assert (
-        pipeline.run(stereo, utterance=1, record=record, profile=RefineProfile.AGENT) == "DELIVERED"
-    )
+    assert pipeline.run(stereo, utterance=1, record=record) == "DELIVERED"
     [decoded] = daemon._worker.samples
     assert np.array_equal(decoded, ramp)
     assert record.vad_frames == 8000
@@ -177,7 +172,6 @@ def test_feedback_failures_preserve_the_already_delivered_outcome(daemon_logs):
     )
     try:
         with pytest.raises(RuntimeError, match="failure reporting also failed"):
-            daemon._record_profile = RefineProfile.AGENT
             daemon._run_pipeline(_SPEECH)
         assert daemon._busy is False
         assert daemon._record is None
@@ -216,7 +210,7 @@ class _StubDeliverer:
         self.delivered: list[str] = []
         self.last_timings: DeliveryTimings | None = None
 
-    def deliver(self, text, *, original=None, on_copied=None, cancelled=None):
+    def deliver(self, text, *, on_copied=None, cancelled=None):
         self.delivered.append(text)
         if self._copy_first:
             self.last_timings = DeliveryTimings(
@@ -284,10 +278,7 @@ def test_a_cancel_before_the_speech_check_skips_every_later_stage():
     pipeline, reported = _pipeline(daemon, cancelled=lambda: True)
     record = _record()
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT)
-        == "CANCELLED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "CANCELLED"
 
     assert record.outcome == "CANCELLED"
     assert record.peak_rms is None
@@ -310,10 +301,7 @@ def test_cancel_during_a_silent_speech_check_is_cancelled():
         daemon, cancelled=lambda: cancelled, speech_seconds=cancel_during_check
     )
     record = _record()
-    assert (
-        pipeline.run(_SILENCE, utterance=1, record=record, profile=RefineProfile.AGENT)
-        == "CANCELLED"
-    )
+    assert pipeline.run(_SILENCE, utterance=1, record=record) == "CANCELLED"
     assert record.failure is None
     assert reported.states == [OverlayState.CANCELLED]
     assert daemon._worker.utterances == []
@@ -327,10 +315,7 @@ def test_a_cancel_racing_a_transcription_failure_is_reported_as_cancelled(daemon
     pipeline, reported = _pipeline(daemon, cancelled=cancelled)
     record = _record()
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT)
-        == "CANCELLED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "CANCELLED"
 
     assert record.outcome == "CANCELLED"
     assert record.failure is None
@@ -345,7 +330,7 @@ def test_a_failed_copy_is_reported_as_a_copy_failure(daemon_logs):
     pipeline, reported = _pipeline(daemon, deliverer=deliverer)
     record = _record()
 
-    assert pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT) == "ERROR"
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "ERROR"
 
     assert record.failure == "copy_failed"
     assert reported.failures == ["delivery failed"]
@@ -362,7 +347,7 @@ def test_a_chord_failure_after_a_confirmed_copy_keeps_the_copied_words(daemon_lo
     pipeline, reported = _pipeline(daemon, deliverer=deliverer)
     record = _record()
 
-    assert pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT) == "ERROR"
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "ERROR"
 
     assert record.failure == "chord_failed"
     assert record.copied_words == 3
@@ -380,10 +365,7 @@ def test_a_cancel_during_delivery_is_reported_as_cancelled(daemon_logs):
     pipeline, reported = _pipeline(daemon, deliverer=deliverer, cancelled=cancelled)
     record = _record()
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT)
-        == "CANCELLED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "CANCELLED"
 
     assert record.failure is None
     assert reported.failures == []
@@ -400,10 +382,7 @@ def test_a_cancel_that_withheld_the_chord_clears_the_failure():
     pipeline, reported = _pipeline(daemon, deliverer=deliverer, cancelled=cancelled)
     record = _record()
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT)
-        == "CANCELLED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "CANCELLED"
 
     assert record.failure is None
     assert reported.failures == []
@@ -417,7 +396,7 @@ def test_a_refused_copy_without_a_cancel_is_an_error_with_its_own_message():
     pipeline, reported = _pipeline(daemon, deliverer=deliverer)
     record = _record()
 
-    assert pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT) == "ERROR"
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "ERROR"
 
     assert record.failure == "copy_failed"
     assert reported.failures == ["could not copy transcript to clipboard"]
@@ -430,9 +409,7 @@ def test_an_empty_transcript_takes_the_pill_down_without_delivering():
     pipeline, reported = _pipeline(daemon, deliverer=deliverer)
     record = _record()
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT) == "SILENT"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "SILENT"
 
     assert record.failure == "empty"
     assert record.chars_out == 0
@@ -447,10 +424,7 @@ def test_a_confirmed_copy_checkpoints_the_clipboard_before_the_chord():
     pipeline, reported = _pipeline(daemon, deliverer=deliverer)
     record = _record()
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT)
-        == "DELIVERED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=record) == "DELIVERED"
 
     assert record.copied_words == 2
     assert record.chord_words == 2
@@ -465,21 +439,17 @@ def test_a_run_without_a_record_still_reports_its_outcome(daemon_logs):
     daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0))
     pipeline, reported = _pipeline(daemon, deliverer=_StubDeliverer())
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=None, profile=RefineProfile.AGENT) == "DELIVERED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=None) == "DELIVERED"
     assert reported.states == [OverlayState.DELIVERING, OverlayState.SKIPPED]
 
     broken, failed = _pipeline(daemon, deliverer=_StubDeliverer(error=RuntimeError("no clipboard")))
-    assert broken.run(_SPEECH, utterance=2, record=None, profile=RefineProfile.AGENT) == "ERROR"
+    assert broken.run(_SPEECH, utterance=2, record=None) == "ERROR"
     assert failed.failures == ["delivery failed"]
 
     refused, cancelled = _pipeline(
         daemon, deliverer=_StubDeliverer(result=False), cancelled=_CountingCancel(after=3)
     )
-    assert (
-        refused.run(_SPEECH, utterance=3, record=None, profile=RefineProfile.AGENT) == "CANCELLED"
-    )
+    assert refused.run(_SPEECH, utterance=3, record=None) == "CANCELLED"
     assert cancelled.states[-1] is OverlayState.CANCELLED
 
     assert daemon_logs.text.count("pipeline: delivery_failed") == 1

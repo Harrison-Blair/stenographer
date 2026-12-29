@@ -575,9 +575,9 @@ async def test_settings_rows_show_no_description_and_values_use_the_free_width(t
         # Label, marks and value only: the row ends with its value.
         row = _fields(app)[0]
         text = _screen_text(app)
-        agent_row = next(line for line in text.splitlines() if "Agent key" in line)
-        assert agent_row.split("│")[1].split() == ["▶", "Agent", "key", "KEY_RIGHTCTRL"]
-        for sentence in ("Agent binding", "Playback volume", "applies to new sessions"):
+        key_row = next(line for line in text.splitlines() if "Dictation key" in line)
+        assert key_row.split("│")[1].split() == ["▶", "Dictation", "key", "KEY_RIGHTCTRL"]
+        for sentence in ("Dictation binding", "Playback volume", "applies to new sessions"):
             assert sentence not in text
 
         long_value = "alpha-" * 10
@@ -592,12 +592,12 @@ async def test_settings_row_shows_no_note_while_its_input_is_open(tmp_path):
     async with app.run_test(size=(150, 45)) as pilot:
         await pilot.press("3", "enter")
         await pilot.pause()
-        row = next(line for line in _screen_text(app).splitlines() if "Agent key" in line)
+        row = next(line for line in _screen_text(app).splitlines() if "Dictation key" in line)
         assert "editing" not in row
         assert "enter keeps" not in row
         await pilot.press("escape")
         await pilot.pause()
-        row = next(line for line in _screen_text(app).splitlines() if "Agent key" in line)
+        row = next(line for line in _screen_text(app).splitlines() if "Dictation key" in line)
         assert "editing" not in row
 
 

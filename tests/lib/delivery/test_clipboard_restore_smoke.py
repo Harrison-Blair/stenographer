@@ -116,10 +116,9 @@ def _wait_for(read, predicate, timeout: float = 5.0):
     return entries
 
 
-def test_history_sees_original_then_refined_then_the_restored_seed(real_clipboard, history):
+def test_history_sees_the_delivered_text_then_the_restored_seed(real_clipboard, history):
     token = uuid.uuid4()
     seed = f"stenographer-smoke-seed-{token}"
-    original = f"stenographer-smoke-original-{token} "
     refined = f"stenographer-smoke-refined-{token} "
     seed_snapshot = ClipboardSnapshot("text/plain;charset=utf-8", seed.encode())
 
@@ -136,14 +135,13 @@ def test_history_sees_original_then_refined_then_the_restored_seed(real_clipboar
         restore=partial(restore_clipboard, _TOOLS),
         restore_delay=0.2,
     )
-    assert deliverer.deliver(refined, original=original) is True
+    assert deliverer.deliver(refined) is True
     assert keyboard.chords == 1
     assert deliverer.restore_clipboard() is True
 
-    expected = [_entry(original), _entry(refined), _entry(seed)]
+    expected = [_entry(refined), _entry(seed)]
     entries = _wait_for(history, lambda e: e[start:] == expected)
     assert entries[start:] == expected
     assert read_clipboard(_TOOLS) == seed_snapshot
     timings = deliverer.last_timings
-    assert timings.original_copied is True
     assert timings.restored is True

@@ -91,7 +91,7 @@ def test_banner_reports_build_backends_and_every_configured_key(caplog):
     assert "clipboard=wl-copy" in lines["backends"]
     assert "overlay=layer-shell" in lines["backends"]
     assert "cue_player=pulse" in lines["backends"]
-    assert f"agent_binding={cfg.hotkey.binding}" in lines["config_hotkey"]
+    assert f" binding={cfg.hotkey.binding}" in lines["config_hotkey"]
     assert f"general_binding={cfg.hotkey.general_binding}" in lines["config_hotkey"]
     assert f"mode={cfg.hotkey.mode}" in lines["config_hotkey"]
     assert "model=bark-pro-int8" in lines["config_asr"]

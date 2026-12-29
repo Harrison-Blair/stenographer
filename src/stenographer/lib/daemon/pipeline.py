@@ -11,7 +11,6 @@ from stenographer.lib.contracts.overlay_state import OverlayState
 from stenographer.lib.daemon.outcome import Outcome
 from stenographer.lib.daemon.policy import classify_pipeline
 from stenographer.lib.logging.pipeline import log_failure
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.refine.results import OUTCOME_APPLIED
 from stenographer.lib.transcribe.errors import WorkerError, WorkerPathologicalError
 from stenographer.lib.transcribe.pipeline import (
@@ -68,7 +67,6 @@ class UtterancePipeline:
         play_cue: Callable[[str], None],
         cancelled: Callable[[], bool],
         cancel_state: Callable[[], OverlayState],
-        copy_original: bool = True,
     ) -> None:
         # The dictation VAD: the seconds of speech in a capture. It only decides.
         self._speech_seconds = speech_seconds
@@ -81,7 +79,6 @@ class UtterancePipeline:
         self._play_cue = play_cue
         self._cancelled = cancelled
         self._cancel_state = cancel_state
-        self._copy_original = copy_original
         self._refine_display_state: OverlayState | None = None
         self.delivered = False
 
@@ -91,7 +88,6 @@ class UtterancePipeline:
         *,
         utterance: int,
         record: UtteranceRecord | None,
-        profile: RefineProfile,
     ) -> str:
         """Run the ordered stages and report the existing terminal outcome name."""
         outcome_name = Outcome.ERROR.name
@@ -144,14 +140,8 @@ class UtterancePipeline:
             if self._cancelled():
                 return cancelled_outcome()
             text, transcript_nonempty = self._format(result, record)
-            original = None
             if transcript_nonempty:
-                formatted = text
-                text = self._refine(text, record, profile=profile)
-                # The history keeps the original one entry behind the refined
-                # text, for the Agent rewrite only.
-                if self._copy_original and profile is RefineProfile.AGENT and text != formatted:
-                    original = formatted
+                text = self._refine(text, record)
                 if self._cancelled():
                     return cancelled_outcome()
                 self._publish_state(OverlayState.DELIVERING)
@@ -160,7 +150,6 @@ class UtterancePipeline:
                 deliver_result = (
                     self._deliverer.deliver(
                         text,
-                        original=original,
                         on_copied=lambda: self._clipboard_checkpoint(record),
                         cancelled=self._cancelled,
                     )
@@ -227,13 +216,7 @@ class UtterancePipeline:
             self._publish_state(OverlayState.HIDDEN)
         return text, transcript_nonempty
 
-    def _refine(
-        self,
-        text: str,
-        record: UtteranceRecord | None,
-        *,
-        profile: RefineProfile,
-    ) -> str:
+    def _refine(self, text: str, record: UtteranceRecord | None) -> str:
         """Run the optional cleanup stage. Never raises; never loses the text.
 
         The refiner already fails open on its own errors, so the guard here is
@@ -261,7 +244,7 @@ class UtterancePipeline:
                 self._refine_display_state = OverlayState.SKIPPED
                 return text
             self._publish_state(OverlayState.REFINING)
-            refined = self._refiner.refine(text, profile=profile, cancelled=self._cancelled)
+            refined = self._refiner.refine(text, cancelled=self._cancelled)
             # A refiner that broke its contract and returned nothing must not
             # cost the utterance; the formatted transcript stays deliverable.
             accepted = refined if refined.strip() else text

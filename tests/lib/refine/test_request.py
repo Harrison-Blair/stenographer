@@ -12,9 +12,6 @@ from __future__ import annotations
 import hashlib
 import json
 
-import pytest
-
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.refine.prompt import (
     FEW_SHOT_EXAMPLES,
     NUM_PREDICT_BASE,
@@ -120,44 +117,29 @@ def test_encode_is_the_exact_bytes_that_go_on_the_wire():
 
 #: The wire body captured at the base commit (51c4537), before the vocabulary
 #: existed, for ``alpha bravo charlie delta echo`` with ``test-model``, 5 words
-#: and ``keep_alive`` 900. An empty vocabulary must keep every one of them
+#: and ``keep_alive`` 900. An empty vocabulary must keep it
 #: byte-for-byte.
-_BASE_BODY_DIGEST = {
-    RefineProfile.AGENT: "2042ef474e8f8655de7b7391b09c800c514c4af3441261765bc305f104a5ee77",
-    RefineProfile.GENERAL: "1b86b793c05c8491508ef17f0803f372e24d1d00efeb0a88234d91ad396b0946",
-}
+_BASE_BODY_DIGEST = "1b86b793c05c8491508ef17f0803f372e24d1d00efeb0a88234d91ad396b0946"
 
 
-def _base_input_body(profile, **extra):
+def _base_input_body(**extra):
     return build_chat_body(
         "alpha bravo charlie delta echo",
         model="test-model",
         words=5,
         keep_alive=900,
-        profile=profile,
         **extra,
     )
 
 
-@pytest.mark.parametrize("profile", list(RefineProfile))
-def test_an_empty_vocabulary_keeps_the_base_body_byte_identical(profile):
-    expected = _BASE_BODY_DIGEST[profile]
-
-    for body in (
-        _base_input_body(profile),
-        _base_input_body(profile, vocabulary=()),
-    ):
-        assert hashlib.sha256(encode(body)).hexdigest() == expected
+def test_an_empty_vocabulary_keeps_the_base_body_byte_identical():
+    for body in (_base_input_body(), _base_input_body(vocabulary=())):
+        assert hashlib.sha256(encode(body)).hexdigest() == _BASE_BODY_DIGEST
 
 
-@pytest.mark.parametrize("profile", list(RefineProfile))
-def test_a_vocabulary_adds_one_instruction_naming_each_term(profile):
-    plain = build_messages("alpha bravo", profile=profile)
-    with_terms = build_messages(
-        "alpha bravo",
-        profile=profile,
-        vocabulary=("Kubernetes", "PipeWire"),
-    )
+def test_a_vocabulary_adds_one_instruction_naming_each_term():
+    plain = build_messages("alpha bravo")
+    with_terms = build_messages("alpha bravo", vocabulary=("Kubernetes", "PipeWire"))
 
     added = [message for message in with_terms if message not in plain]
     assert len(with_terms) == len(plain) + 1

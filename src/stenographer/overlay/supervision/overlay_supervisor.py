@@ -11,7 +11,6 @@ from stenographer.lib.contracts.loading_model import LoadingModel
 from stenographer.lib.contracts.overlay_state import OverlayState
 from stenographer.lib.logging.pipeline import log_failure
 from stenographer.lib.platform.errors import UnsupportedPlatformError
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.overlay.helper.control import reduce_helper_control
 from stenographer.overlay.helper.models import HelperControlState
 from stenographer.overlay.platform import current_platform
@@ -60,8 +59,7 @@ class OverlaySupervisor:
         )
         self._thread.start()
 
-    def publish(self, state: OverlayState, profile: RefineProfile | None = None) -> None:
-        # The pill shows no profile. The parameter satisfies the StatusSink port.
+    def publish(self, state: OverlayState) -> None:
         self._mailbox.publish(state)
 
     def loading_activity(self, model: LoadingModel, active: bool) -> None:

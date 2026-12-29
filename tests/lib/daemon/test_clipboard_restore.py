@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The pipeline's half of the clipboard history copy and the clipboard restore.
+"""The pipeline's half of the clipboard restore.
 
-The deliverer owns the snapshot and the writes; the pipeline decides when an
-original transcript is worth keeping in the history, and asks for the restore
+The deliverer owns the snapshot and the write; the pipeline asks for the restore
 from one point after every delivery attempt, whatever ended it.
 """
 
@@ -13,19 +12,17 @@ import time
 from stenographer.lib.analytics.metrics import METRICS, clean_metrics
 from stenographer.lib.contracts.overlay_state import OverlayState
 from stenographer.lib.daemon.pipeline import UtterancePipeline
+from stenographer.lib.delivery.deliverer import Deliverer
 from stenographer.lib.delivery.timings import DeliveryTimings
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.transcribe.pipeline import analytics_metrics, apply_restore
 from stenographer.lib.transcribe.results import TranscriptionResult
 from stenographer.lib.transcribe.utterance_record import UtteranceRecord
 
-from .support import _SPEECH, _daemon, _daemon_with_status, _Refiner, _summary
+from .support import _SPEECH, _daemon, _daemon_with_status, _KeyInjector, _Refiner, _summary
 
 #: Eleven words: over the ten-word refine threshold.
 LONG = "um i think we should ship it on thursday no wait friday"
 CLEANED = "I think we should ship it on Friday. "
-#: What the local formatter alone produces from ``LONG``.
-FORMATTED = "Um I think we should ship it on thursday no wait friday "
 
 
 class _Deliverer:
@@ -36,12 +33,10 @@ class _Deliverer:
         self._result = result
         self._error = error
         self._copy_first = copy_first
-        self.originals: list[str | None] = []
         self.last_timings: DeliveryTimings | None = None
 
-    def deliver(self, text, *, original=None, on_copied=None, cancelled=None):
+    def deliver(self, text, *, on_copied=None, cancelled=None):
         self._events.append("deliver")
-        self.originals.append(original)
         if self._copy_first:
             self.last_timings = DeliveryTimings(
                 copy_ms=8.0, release_wait_ms=None, release_timeout=None, copied=True
@@ -55,8 +50,6 @@ class _Deliverer:
             copied=True,
             chord_sent=bool(self._result),
             snapshot_ms=2.0,
-            original_copied=original is not None or None,
-            original_copy_ms=3.0 if original is not None else None,
         )
         return self._result
 
@@ -77,7 +70,6 @@ def _pipeline(
     deliverer: _Deliverer,
     refined: str | None = CLEANED,
     text: str = LONG,
-    copy_original: bool = True,
     cancelled=None,
     play_cue=None,
 ):
@@ -100,7 +92,6 @@ def _pipeline(
         play_cue=cue,
         cancelled=(lambda: False) if cancelled is None else cancelled,
         cancel_state=lambda: OverlayState.CANCELLED,
-        copy_original=copy_original,
     )
     return pipeline, failures
 
@@ -110,42 +101,19 @@ def _record() -> UtteranceRecord:
     return UtteranceRecord(utt=1, started_at=now, stopped_at=now, source="hotkey", mode="hold")
 
 
-def test_an_agent_refine_that_changed_the_text_hands_over_the_original():
+def test_a_refine_that_changed_the_text_writes_only_the_cleaned_text():
     events: list[str] = []
-    deliverer = _Deliverer(events)
+    copied: list[str] = []
+
+    def copy(text: str) -> bool:
+        copied.append(text)
+        return True
+
+    deliverer = Deliverer(keyboard=_KeyInjector(), copy=copy)
     pipeline, _failures = _pipeline(events=events, deliverer=deliverer)
 
-    assert pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT) == (
-        "DELIVERED"
-    )
-    assert deliverer.originals == [FORMATTED]
-
-
-def test_an_agent_refine_that_kept_the_text_hands_over_no_original():
-    events: list[str] = []
-    deliverer = _Deliverer(events)
-    pipeline, _failures = _pipeline(events=events, deliverer=deliverer, refined=FORMATTED)
-
-    pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
-    assert deliverer.originals == [None]
-
-
-def test_a_general_refine_never_hands_over_the_original():
-    events: list[str] = []
-    deliverer = _Deliverer(events)
-    pipeline, _failures = _pipeline(events=events, deliverer=deliverer)
-
-    pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.GENERAL)
-    assert deliverer.originals == [None]
-
-
-def test_copy_original_off_hands_over_no_original():
-    events: list[str] = []
-    deliverer = _Deliverer(events)
-    pipeline, _failures = _pipeline(events=events, deliverer=deliverer, copy_original=False)
-
-    pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
-    assert deliverer.originals == [None]
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "DELIVERED"
+    assert copied == [CLEANED]
 
 
 def test_the_restore_follows_the_delivered_cue_and_lands_on_the_record():
@@ -154,14 +122,12 @@ def test_the_restore_follows_the_delivered_cue_and_lands_on_the_record():
     pipeline, _failures = _pipeline(events=events, deliverer=deliverer)
     record = _record()
 
-    pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT)
+    pipeline.run(_SPEECH, utterance=1, record=record)
 
     assert events == ["deliver", "cue:delivered", "restore"]
     assert record.restored is True
     assert record.restore_ms == 4.0
     assert record.snapshot_ms == 2.0
-    assert record.original_copied is True
-    assert record.original_copy_ms == 3.0
 
 
 def test_the_restore_runs_after_a_refused_copy():
@@ -169,9 +135,7 @@ def test_the_restore_runs_after_a_refused_copy():
     deliverer = _Deliverer(events, result=False)
     pipeline, failures = _pipeline(events=events, deliverer=deliverer)
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT) == "ERROR"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "ERROR"
     assert failures == ["could not copy transcript to clipboard"]
     assert events == ["deliver", "restore"]
 
@@ -181,9 +145,7 @@ def test_the_restore_runs_after_a_raising_delivery():
     deliverer = _Deliverer(events, error=RuntimeError("chord refused"))
     pipeline, failures = _pipeline(events=events, deliverer=deliverer)
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT) == "ERROR"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "ERROR"
     assert failures == ["delivery failed"]
     assert events == ["deliver", "restore"]
 
@@ -196,10 +158,7 @@ def test_the_restore_runs_after_a_cancel_that_withheld_the_chord():
         events=events, deliverer=deliverer, refined=None, cancelled=lambda: next(calls, True)
     )
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
-        == "CANCELLED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "CANCELLED"
     assert events == ["deliver", "restore"]
 
 
@@ -212,7 +171,7 @@ def test_the_restore_runs_when_the_delivered_cue_raises():
 
     pipeline, failures = _pipeline(events=events, deliverer=deliverer, play_cue=broken_cue)
 
-    pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
+    pipeline.run(_SPEECH, utterance=1, record=_record())
     assert failures == ["transcription pipeline failed"]
     assert events == ["deliver", "cue:delivered", "restore"]
 
@@ -222,10 +181,7 @@ def test_no_restore_is_asked_for_without_a_delivery_attempt():
     deliverer = _Deliverer(events)
     pipeline, _failures = _pipeline(events=events, deliverer=deliverer, text="   ")
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
-        == "SILENT"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "SILENT"
     assert events == []
 
 
@@ -259,16 +215,12 @@ def test_every_clipboard_measurement_is_a_declared_analytics_metric():
     record = UtteranceRecord(
         utt=1,
         snapshot_ms=1.5,
-        original_copied=True,
-        original_copy_ms=2.5,
         restore_ms=3.5,
         restored=True,
     )
     projected = analytics_metrics(record)
 
-    assert {"snapshot_ms", "original_copied", "original_copy_ms", "restore_ms", "restored"} <= (
-        METRICS
-    )
+    assert {"snapshot_ms", "restore_ms", "restored"} <= METRICS
     assert clean_metrics(projected) == projected
     assert projected["restored"] is True
 
@@ -338,7 +290,6 @@ def test_build_enables_the_restore_with_the_fixed_delay(tmp_path, monkeypatch, d
         assert deliverer._read == platform.read_clipboard
         assert deliverer._restore == platform.restore_clipboard
         assert deliverer._restore_delay == 0.5
-        assert daemon._pipeline._copy_original is True
     finally:
         daemon.stop()
     assert "deliver: clipboard_restore state=enabled" in daemon_logs.text
@@ -355,11 +306,10 @@ def test_build_disables_the_restore_when_the_reader_is_missing(tmp_path, monkeyp
 
 
 def test_build_disables_the_restore_when_configured_off(tmp_path, monkeypatch, daemon_logs):
-    daemon, _platform = _build(tmp_path, monkeypatch, restore_clipboard=False, copy_original=False)
+    daemon, _platform = _build(tmp_path, monkeypatch, restore_clipboard=False)
     try:
         assert daemon._deliverer._read is None
         assert daemon._deliverer._restore is None
-        assert daemon._pipeline._copy_original is False
     finally:
         daemon.stop()
     assert "deliver: clipboard_restore state=disabled reason=config" in daemon_logs.text

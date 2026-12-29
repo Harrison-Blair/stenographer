@@ -180,7 +180,7 @@ def apply_delivery(
 
 
 def apply_restore(record: UtteranceRecord | None, timings: DeliveryTimings | None) -> None:
-    """Project the clipboard snapshot, original copy and restore. PURE.
+    """Project the clipboard snapshot and restore. PURE.
 
     Separate from :func:`apply_delivery` so the restore, which runs after the
     chord and the delivered cue, never recomputes ``stop_to_chord_ms``.
@@ -188,8 +188,6 @@ def apply_restore(record: UtteranceRecord | None, timings: DeliveryTimings | Non
     if record is None or timings is None:
         return
     record.snapshot_ms = timings.snapshot_ms
-    record.original_copied = timings.original_copied
-    record.original_copy_ms = timings.original_copy_ms
     record.restore_ms = timings.restore_ms
     record.restored = timings.restored
 
@@ -244,8 +242,6 @@ def summary_fields(record: UtteranceRecord) -> dict[str, object]:
         "release_wait_ms": _ms(record.release_wait_ms),
         "release_timeout": _flag(record.release_timeout),
         "snapshot_ms": _ms(record.snapshot_ms),
-        "original_copied": _flag(record.original_copied),
-        "original_copy_ms": _ms(record.original_copy_ms),
         "restore_ms": _ms(record.restore_ms),
         "restored": _flag(record.restored),
         "total_ms": _ms(record.total_ms),
