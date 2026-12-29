@@ -18,7 +18,6 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.refine.request import build_messages
 
 DEFAULT_HOST = "http://127.0.0.1:11434"
@@ -153,7 +152,7 @@ def build_body(model: str, text: str, settings: Settings) -> dict:
         "think": settings.think,
         "keep_alive": settings.keep_alive,
         "options": {"temperature": 0, "num_predict": settings.num_predict},
-        "messages": build_messages(text, profile=RefineProfile.GENERAL),
+        "messages": build_messages(text),
     }
     return body
 

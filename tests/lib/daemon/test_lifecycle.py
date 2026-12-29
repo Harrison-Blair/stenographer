@@ -495,7 +495,7 @@ def test_refine_loading_publish_happens_while_the_open_load_counter_is_locked():
     seen_locked: list[bool] = []
 
     class _LockCheckingStatus:
-        def publish(self, state, profile=None):
+        def publish(self, state):
             return 0
 
         def loading_activity(self, model, active):
@@ -784,7 +784,7 @@ def test_stop_waits_for_an_in_flight_refine_before_unloading_the_model():
         def last_result(self):
             return None
 
-        def refine(self, text: str, *, profile, cancelled=never_cancelled) -> str:
+        def refine(self, text: str, *, cancelled=never_cancelled) -> str:
             order.append("refine")
             refine_entered.set()
             hold_refine.wait(timeout=5.0)

@@ -17,7 +17,6 @@ from stenographer.lib.refine.errors import (
     RefineRejectedError,
     RefineTimeoutError,
 )
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.refine.request import build_chat_body
 from stenographer.lib.refine.response import refined_text, restore_trailing_space
 from stenographer.lib.refine.results import (
@@ -171,7 +170,6 @@ class OllamaRefiner:
         self,
         text: str,
         *,
-        profile: RefineProfile = RefineProfile.GENERAL,
         cancelled: Callable[[], bool] = never_cancelled,
     ) -> str:
         """Return the cleaned text, or *text* unchanged on any failure at all.
@@ -195,7 +193,6 @@ class OllamaRefiner:
             model=self._model,
             words=words,
             keep_alive=self._keep_alive,
-            profile=profile,
             vocabulary=self._vocabulary,
         )
         if not self._claim():
@@ -209,7 +206,7 @@ class OllamaRefiner:
                 self._host, body, timeout=TIMEOUT_BASE_SECONDS + TIMEOUT_PER_WORD_SECONDS * words
             )
             self._check_stopped(cancelled)
-            candidate = refined_text(payload, text, profile=profile)
+            candidate = refined_text(payload, text)
         except Exception as exc:
             outcome = self._outcome_for(exc)
             self._last_result = RefineResult(

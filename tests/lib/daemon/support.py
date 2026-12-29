@@ -25,7 +25,6 @@ from stenographer.lib.hotkey.chord_tracker import ChordTracker
 from stenographer.lib.logging.pipeline import UtteranceFilter
 from stenographer.lib.platform.errors import UnsupportedPlatformError
 from stenographer.lib.refine.cancellation import never_cancelled
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.refine.results import OUTCOME_APPLIED, RefineResult
 from stenographer.lib.transcribe.results import TranscriptionResult, WorkerTimings
 from stenographer.lib.transcribe.text import count_words
@@ -168,7 +167,6 @@ class _Refiner:
         self._unload_error = unload_error
         self._last_result: RefineResult | None = None
         self.calls: list[str] = []
-        self.profiles: list[RefineProfile] = []
         self.unloaded = 0
         self.on_refine = None
 
@@ -188,15 +186,8 @@ class _Refiner:
     def will_refine(self, text: str) -> bool:
         return count_words(text) >= self._min_words
 
-    def refine(
-        self,
-        text: str,
-        *,
-        profile: RefineProfile = RefineProfile.GENERAL,
-        cancelled=never_cancelled,
-    ) -> str:
+    def refine(self, text: str, *, cancelled=never_cancelled) -> str:
         self.calls.append(text)
-        self.profiles.append(profile)
         if self.on_refine is not None:
             self.on_refine()
         if self._error is not None:
@@ -292,12 +283,10 @@ class _Status:
 
     def __init__(self) -> None:
         self.states: list[OverlayState] = []
-        self.profiles: list[RefineProfile | None] = []
         self.loading: list[tuple[LoadingModel, bool]] = []
 
-    def publish(self, state: OverlayState, profile: RefineProfile | None = None) -> int:
+    def publish(self, state: OverlayState) -> int:
         self.states.append(state)
-        self.profiles.append(profile)
         return len(self.states)
 
     def loading_activity(self, model: LoadingModel, active: bool) -> None:

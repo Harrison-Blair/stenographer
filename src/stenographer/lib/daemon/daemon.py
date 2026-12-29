@@ -35,7 +35,6 @@ from stenographer.lib.live.models import vad_model_path
 from stenographer.lib.logging.pipeline import fmt_event, log_failure, set_utterance
 from stenographer.lib.platform import current_platform
 from stenographer.lib.refine.factory import build_refiner
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.sounds.feedback import Feedback
 from stenographer.lib.transcribe.errors import WorkerError
 from stenographer.lib.transcribe.pipeline import apply_capture, log_summary
@@ -113,7 +112,6 @@ class Daemon:
         self._utterance_id = 0
         self._cancelled_utterance: int | None = None
         self._record: UtteranceRecord | None = None
-        self._record_profile: RefineProfile | None = None
         self._max_timer: threading.Timer | None = None
         self._warmup_thread: threading.Thread | None = None
         self._pipeline_thread: threading.Thread | None = None
@@ -196,14 +194,13 @@ class Daemon:
         )
         log.info("hotkey: configured mode=%s", cfg.hotkey.mode)
 
-        def on_profile_start(name: str) -> None:
-            profile = RefineProfile(name)
+        def on_binding_start(_name: str) -> None:
             if cfg.hotkey.mode in {"toggle", "hybrid"}:
-                daemon.on_toggle_press(profile=profile)
+                daemon.on_toggle_press()
             else:
-                daemon.on_key_down(profile=profile)
+                daemon.on_key_down()
 
-        def on_profile_stop(_name: str) -> None:
+        def on_binding_stop(_name: str) -> None:
             if cfg.hotkey.mode == "hybrid":
                 daemon.on_hybrid_release()
             elif cfg.hotkey.mode == "hold":
@@ -212,13 +209,13 @@ class Daemon:
         listener = plat.hotkey_listener(
             lock=threading.RLock(),
             bindings={
-                RefineProfile.AGENT.value: parse_binding(cfg.hotkey.binding, keys),
-                RefineProfile.GENERAL.value: parse_binding(
+                "agent": parse_binding(cfg.hotkey.binding, keys),
+                "general": parse_binding(
                     cfg.hotkey.general_binding, keys, setting="hotkey.general_binding"
                 ),
             },
-            on_binding_start=on_profile_start,
-            on_binding_stop=on_profile_stop,
+            on_binding_start=on_binding_start,
+            on_binding_stop=on_binding_stop,
             cancel=cancel,
             on_cancel=daemon.on_cancel,
         )
@@ -279,7 +276,7 @@ class Daemon:
     def _publish_status(self, state: OverlayState) -> None:
         """Enqueue fixed lifecycle metadata without allowing overlay failure through."""
         try:
-            self._status.publish(state, self._record_profile)
+            self._status.publish(state)
         except Exception as exc:
             log_failure(
                 log, logging.WARNING, "overlay: publish_failed", exc, safe=True, state=state.value
@@ -470,7 +467,7 @@ class Daemon:
         if thread is not None:
             self._warmup_thread = thread
 
-    def on_toggle_press(self, *, profile: RefineProfile = RefineProfile.AGENT) -> None:
+    def on_toggle_press(self) -> None:
         """Toggle and hybrid modes: one press starts a recording, the next press stops it."""
         with self._lock:
             action = toggle_action(
@@ -481,7 +478,7 @@ class Daemon:
             if action is None and self._busy and self._record is not None:
                 self._record.ignored_busy_presses += 1
         if action == "start":
-            self.on_key_down(profile=profile)
+            self.on_key_down()
         elif action == "stop":
             self.on_key_up()
 
@@ -565,7 +562,7 @@ class Daemon:
             timer.cancel()
             self._max_timer = None
 
-    def on_key_down(self, *, profile: RefineProfile = RefineProfile.AGENT) -> None:
+    def on_key_down(self) -> None:
         # A press never waits for a capture that ends: each dictation owns its
         # own capture child, and a busy daemon ignores the press at once.
         with self._lock:
@@ -583,7 +580,6 @@ class Daemon:
                 )
                 return
             self._utterance_id += 1
-            self._record_profile = profile
             set_utterance(self._utterance_id)
             started_at = time.perf_counter()
             self._record = UtteranceRecord(
@@ -731,12 +727,10 @@ class Daemon:
         record = self._record
         outcome_name = Outcome.ERROR.name
         try:
-            assert self._record_profile is not None
             outcome_name = self._pipeline.run(
                 samples,
                 utterance=self._utterance_id,
                 record=record,
-                profile=self._record_profile,
             )
         finally:
             with self._lock:
@@ -744,7 +738,6 @@ class Daemon:
                 self._busy = False
                 outcome = record.outcome if record is not None else None
                 self._emit_summary(self._take_record(outcome or outcome_name))
-                self._record_profile = None
 
     def run(self) -> None:
         """Start the listener and block until stopped."""

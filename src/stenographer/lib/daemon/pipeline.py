@@ -11,7 +11,6 @@ from stenographer.lib.contracts.overlay_state import OverlayState
 from stenographer.lib.daemon.outcome import Outcome
 from stenographer.lib.daemon.policy import classify_pipeline
 from stenographer.lib.logging.pipeline import log_failure
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.refine.results import OUTCOME_APPLIED
 from stenographer.lib.transcribe.errors import WorkerError, WorkerPathologicalError
 from stenographer.lib.transcribe.pipeline import (
@@ -91,7 +90,6 @@ class UtterancePipeline:
         *,
         utterance: int,
         record: UtteranceRecord | None,
-        profile: RefineProfile,
     ) -> str:
         """Run the ordered stages and report the existing terminal outcome name."""
         outcome_name = Outcome.ERROR.name
@@ -147,10 +145,10 @@ class UtterancePipeline:
             original = None
             if transcript_nonempty:
                 formatted = text
-                text = self._refine(text, record, profile=profile)
+                text = self._refine(text, record)
                 # The history keeps the original one entry behind the refined
-                # text, for the Agent rewrite only.
-                if self._copy_original and profile is RefineProfile.AGENT and text != formatted:
+                # text.
+                if self._copy_original and text != formatted:
                     original = formatted
                 if self._cancelled():
                     return cancelled_outcome()
@@ -227,13 +225,7 @@ class UtterancePipeline:
             self._publish_state(OverlayState.HIDDEN)
         return text, transcript_nonempty
 
-    def _refine(
-        self,
-        text: str,
-        record: UtteranceRecord | None,
-        *,
-        profile: RefineProfile,
-    ) -> str:
+    def _refine(self, text: str, record: UtteranceRecord | None) -> str:
         """Run the optional cleanup stage. Never raises; never loses the text.
 
         The refiner already fails open on its own errors, so the guard here is
@@ -261,7 +253,7 @@ class UtterancePipeline:
                 self._refine_display_state = OverlayState.SKIPPED
                 return text
             self._publish_state(OverlayState.REFINING)
-            refined = self._refiner.refine(text, profile=profile, cancelled=self._cancelled)
+            refined = self._refiner.refine(text, cancelled=self._cancelled)
             # A refiner that broke its contract and returned nothing must not
             # cost the utterance; the formatted transcript stays deliverable.
             accepted = refined if refined.strip() else text

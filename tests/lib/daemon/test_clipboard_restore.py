@@ -14,7 +14,6 @@ from stenographer.lib.analytics.metrics import METRICS, clean_metrics
 from stenographer.lib.contracts.overlay_state import OverlayState
 from stenographer.lib.daemon.pipeline import UtterancePipeline
 from stenographer.lib.delivery.timings import DeliveryTimings
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.transcribe.pipeline import analytics_metrics, apply_restore
 from stenographer.lib.transcribe.results import TranscriptionResult
 from stenographer.lib.transcribe.utterance_record import UtteranceRecord
@@ -110,32 +109,21 @@ def _record() -> UtteranceRecord:
     return UtteranceRecord(utt=1, started_at=now, stopped_at=now, source="hotkey", mode="hold")
 
 
-def test_an_agent_refine_that_changed_the_text_hands_over_the_original():
+def test_a_refine_that_changed_the_text_hands_over_the_original():
     events: list[str] = []
     deliverer = _Deliverer(events)
     pipeline, _failures = _pipeline(events=events, deliverer=deliverer)
 
-    assert pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT) == (
-        "DELIVERED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == ("DELIVERED")
     assert deliverer.originals == [FORMATTED]
 
 
-def test_an_agent_refine_that_kept_the_text_hands_over_no_original():
+def test_a_refine_that_kept_the_text_hands_over_no_original():
     events: list[str] = []
     deliverer = _Deliverer(events)
     pipeline, _failures = _pipeline(events=events, deliverer=deliverer, refined=FORMATTED)
 
-    pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
-    assert deliverer.originals == [None]
-
-
-def test_a_general_refine_never_hands_over_the_original():
-    events: list[str] = []
-    deliverer = _Deliverer(events)
-    pipeline, _failures = _pipeline(events=events, deliverer=deliverer)
-
-    pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.GENERAL)
+    pipeline.run(_SPEECH, utterance=1, record=_record())
     assert deliverer.originals == [None]
 
 
@@ -144,7 +132,7 @@ def test_copy_original_off_hands_over_no_original():
     deliverer = _Deliverer(events)
     pipeline, _failures = _pipeline(events=events, deliverer=deliverer, copy_original=False)
 
-    pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
+    pipeline.run(_SPEECH, utterance=1, record=_record())
     assert deliverer.originals == [None]
 
 
@@ -154,7 +142,7 @@ def test_the_restore_follows_the_delivered_cue_and_lands_on_the_record():
     pipeline, _failures = _pipeline(events=events, deliverer=deliverer)
     record = _record()
 
-    pipeline.run(_SPEECH, utterance=1, record=record, profile=RefineProfile.AGENT)
+    pipeline.run(_SPEECH, utterance=1, record=record)
 
     assert events == ["deliver", "cue:delivered", "restore"]
     assert record.restored is True
@@ -169,9 +157,7 @@ def test_the_restore_runs_after_a_refused_copy():
     deliverer = _Deliverer(events, result=False)
     pipeline, failures = _pipeline(events=events, deliverer=deliverer)
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT) == "ERROR"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "ERROR"
     assert failures == ["could not copy transcript to clipboard"]
     assert events == ["deliver", "restore"]
 
@@ -181,9 +167,7 @@ def test_the_restore_runs_after_a_raising_delivery():
     deliverer = _Deliverer(events, error=RuntimeError("chord refused"))
     pipeline, failures = _pipeline(events=events, deliverer=deliverer)
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT) == "ERROR"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "ERROR"
     assert failures == ["delivery failed"]
     assert events == ["deliver", "restore"]
 
@@ -196,10 +180,7 @@ def test_the_restore_runs_after_a_cancel_that_withheld_the_chord():
         events=events, deliverer=deliverer, refined=None, cancelled=lambda: next(calls, True)
     )
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
-        == "CANCELLED"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "CANCELLED"
     assert events == ["deliver", "restore"]
 
 
@@ -212,7 +193,7 @@ def test_the_restore_runs_when_the_delivered_cue_raises():
 
     pipeline, failures = _pipeline(events=events, deliverer=deliverer, play_cue=broken_cue)
 
-    pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
+    pipeline.run(_SPEECH, utterance=1, record=_record())
     assert failures == ["transcription pipeline failed"]
     assert events == ["deliver", "cue:delivered", "restore"]
 
@@ -222,10 +203,7 @@ def test_no_restore_is_asked_for_without_a_delivery_attempt():
     deliverer = _Deliverer(events)
     pipeline, _failures = _pipeline(events=events, deliverer=deliverer, text="   ")
 
-    assert (
-        pipeline.run(_SPEECH, utterance=1, record=_record(), profile=RefineProfile.AGENT)
-        == "SILENT"
-    )
+    assert pipeline.run(_SPEECH, utterance=1, record=_record()) == "SILENT"
     assert events == []
 
 
