@@ -30,9 +30,8 @@ window. It cannot be asserted programmatically.
        GNOME Wayland (Mutter).
     8. On a cold press, confirm the 4 px amber border starts breathing around
        the recording pill while all 18 spectrum bars continue. With only steady
-       room or fan noise at or below the configured floor, confirm the bars remain
-       at their baselines immediately; quiet speech above the floor must still
-       animate them. Press again quickly and confirm the same-width
+       room or fan noise, confirm the bars settle at their baselines; quiet speech
+       must still animate them. Press again quickly and confirm the same-width
        Transcribing pill appears directly with the border still breathing, then
        loses the border at ready or failure. No Loading model label or amber
        loading dot may appear. If ready arrives during a longer recording, the

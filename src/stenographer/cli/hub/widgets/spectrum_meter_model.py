@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from stenographer.lib.contracts.constants import SPECTRUM_BANDS
-from stenographer.overlay.spectrum.analysis import DEFAULT_SPECTRUM_FLOOR_DBFS
 from stenographer.overlay.spectrum.spectrum_analyzer import SpectrumAnalyzer
 
 if TYPE_CHECKING:
@@ -44,13 +43,12 @@ class SpectrumMeterModel:
         source: str,
         device: str,
         *,
-        floor_dbfs: object = DEFAULT_SPECTRUM_FLOOR_DBFS,
         clock: Callable[[], float] | None = None,
     ) -> None:
         self.source = source
         self.device = device
         self.speech = False
-        self._analyzer = SpectrumAnalyzer(floor_dbfs)
+        self._analyzer = SpectrumAnalyzer()
         self._clock = clock if clock is not None else time.monotonic
         self._lock = threading.Lock()
         self._state = "idle"
@@ -59,11 +57,6 @@ class SpectrumMeterModel:
         self._bands: tuple[int, ...] = (0,) * SPECTRUM_BANDS
         self._level = -math.inf
         self._levels: deque[tuple[float, float]] = deque()
-
-    def set_floor(self, floor_dbfs: object) -> None:
-        """Apply the configured floor to the next recording."""
-        with self._lock:
-            self._analyzer = SpectrumAnalyzer(floor_dbfs)
 
     @property
     def state(self) -> str:

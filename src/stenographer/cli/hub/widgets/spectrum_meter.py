@@ -10,7 +10,6 @@ from rich.text import Text
 from textual.widget import Widget
 
 from stenographer.cli.hub.widgets.spectrum_meter_model import ROWS, SpectrumMeterModel
-from stenographer.overlay.spectrum.analysis import DEFAULT_SPECTRUM_FLOOR_DBFS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -59,14 +58,13 @@ class SpectrumMeter(Widget):
         source: str,
         device: str,
         *,
-        floor_dbfs: object = DEFAULT_SPECTRUM_FLOOR_DBFS,
         clock: Callable[[], float] | None = None,
         name: str | None = None,
         id: str | None = None,
         classes: str | None = None,
     ) -> None:
         super().__init__(name=name, id=id, classes=classes)
-        self.model = SpectrumMeterModel(source, device, floor_dbfs=floor_dbfs, clock=clock)
+        self.model = SpectrumMeterModel(source, device, clock=clock)
         self._dirty = threading.Event()
         self.add_class(f"-{source}")
 

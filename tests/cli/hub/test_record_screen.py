@@ -52,7 +52,6 @@ class FakeLiveSession:
         }
         self.speech_detected = {"mic": False, "system": False}
         self.levels_dbfs = {"mic": -31.0, "system": -52.0}
-        self.meter_floor_dbfs = -70.0
         self.failed_phrase_count = 0
         self.audio_failed_sources = ()
         self.queue_depth = 0
@@ -962,29 +961,6 @@ async def test_record_bar_warns_while_a_source_delivers_no_audio(tmp_path):
         await pilot.pause()
         assert "no audio" not in _speaker_bar(app)
         created[-1].release.set()
-
-
-def test_record_meters_use_configured_spectrum_floor(tmp_path):
-    import asyncio
-
-    services, _ = _services(tmp_path)
-    config_path = tmp_path / "config.toml"
-    config_path.write_text(
-        default_toml().replace("spectrum_floor_dbfs = -45.0", "spectrum_floor_dbfs = -13.0")
-    )
-    app = _app(tmp_path, services, config_editor=ConfigEditor(config_path))
-
-    async def exercise():
-        async with app.run_test(size=(150, 45)):
-            meter = app.record_screen.meters["mic"]
-            meter.set_state("on")
-            samples = (0.01 * np.sin(2 * np.pi * 1000 * np.arange(16000) / 16000)).astype(
-                np.float32
-            )
-            meter.feed(samples)
-            assert all("█" not in row for row in meter.model.rows)
-
-    asyncio.run(exercise())
 
 
 async def test_record_refresh_without_a_change_requests_no_redraw(tmp_path, monkeypatch):

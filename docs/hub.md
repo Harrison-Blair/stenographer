@@ -183,7 +183,10 @@ to quit after each session has saved; press `n` to keep the hub open.
 In the full form, each meter shows 18 frequency bands in 8 rows, the band labels
 `100 200 400 800 1k6 3k2 6k4`, the level and the 3-second peak in dBFS (for
 example `-23.4`), and a speech light (`● speech` or `○ quiet`) from the voice
-detector of the source. In the short-spectrum form, the meters sit side by side with
+detector of the source. The bands show the sound above the room noise: each band
+learns the noise of its source and keeps it over a pause and for the next recording.
+The level and the peak in dBFS do not depend on it.
+In the short-spectrum form, the meters sit side by side with
 2 rows of bands and no band labels; the microphone head leaves `[d] device` to the
 status line, so the device name still shows at 80 columns. In the level-line form, each source is one line:
 `[m] MIC` or `[s] SYS`, a level bar from -60 to 0 dBFS, the level, and the
@@ -795,8 +798,8 @@ The dialogs:
 - **Defaults** writes the default configuration after a confirmation and
   keeps the current file as a timestamped backup.
 
-The Record meters use the saved spectrum floor for each new recording. Returning
-to a saved recording refreshes its transcript; deleting that session clears Record.
+Returning to a saved recording refreshes its transcript; deleting that session clears
+Record.
 Library shows search progress and read errors, including alongside file jobs.
 Speaker rename waits for the session details to load. File transcription requires
 a valid configuration before the dialog opens. Switching Settings tabs keeps a valid

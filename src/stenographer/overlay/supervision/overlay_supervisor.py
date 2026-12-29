@@ -21,7 +21,6 @@ from stenographer.overlay.protocol.messages import (
     CommandMessage,
     ProtocolMessage,
 )
-from stenographer.overlay.spectrum.analysis import DEFAULT_SPECTRUM_FLOOR_DBFS
 from stenographer.overlay.spectrum.spectrum_analyzer import SpectrumAnalyzer
 
 if TYPE_CHECKING:
@@ -47,9 +46,9 @@ from stenographer.overlay.supervision.policy import (
 class OverlaySupervisor:
     """Nonblocking daemon-side sink backed by one isolated helper process."""
 
-    def __init__(self, spectrum_floor_dbfs: object = DEFAULT_SPECTRUM_FLOOR_DBFS) -> None:
+    def __init__(self) -> None:
         self._mailbox = OutboundMailbox()
-        self._analyzer = SpectrumAnalyzer(spectrum_floor_dbfs)
+        self._analyzer = SpectrumAnalyzer()
         self._analyzer_generation: int | None = None
         self._last_analysis_at: float | None = None
         self._thread = threading.Thread(

@@ -1,32 +1,39 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from stenographer.lib.contracts.constants import SPECTRUM_BANDS
 from stenographer.overlay.spectrum.analysis import (
-    DEFAULT_SPECTRUM_FLOOR_DBFS,
+    DIGITAL_SILENCE_DBFS,
+    MAX_DISPLAY_FLOOR_DBFS,
+    NOISE_HEADROOM_DB,
+    NOISE_RISE_DB_PER_SECOND,
+    NOISE_SMOOTHING_SECONDS,
     SPECTRUM_FPS,
     WINDOW_SECONDS,
     _band_dbfs,
     _validate_sample_rate,
-    _validated_floor_dbfs,
     display_levels,
     quantize_spectrum,
     smooth_spectrum,
 )
 
+_MAX_NOISE_DBFS = MAX_DISPLAY_FLOOR_DBFS - NOISE_HEADROOM_DB
+
 
 class SpectrumAnalyzer:
-    """Fixed-range monitor with per-recording sample and motion state."""
+    """Monitor that learns the noise of each band and shows the levels above it.
 
-    def __init__(self, floor_dbfs: object = DEFAULT_SPECTRUM_FLOOR_DBFS) -> None:
-        validated = _validated_floor_dbfs(floor_dbfs)
-        self._floor_dbfs = (
-            tuple(float(value) for value in validated)
-            if isinstance(validated, np.ndarray)
-            else validated
-        )
+    The learned noise stays for the life of the analyzer. Samples and motion belong
+    to one recording.
+    """
+
+    def __init__(self) -> None:
+        self._noise = np.full(SPECTRUM_BANDS, _MAX_NOISE_DBFS, dtype=np.float64)
+        self._level = np.full(SPECTRUM_BANDS, MAX_DISPLAY_FLOOR_DBFS, dtype=np.float64)
         self._stream_epoch: int | None = None
         self._sample_rate = 0
         self._window = np.empty(0, dtype=np.float32)
@@ -39,7 +46,7 @@ class SpectrumAnalyzer:
         self._smoothed.fill(0.0)
 
     def reset(self) -> None:
-        """Forget the stream and all sample and motion state."""
+        """Forget the stream and all sample and motion state, but not the learned noise."""
         self._stream_epoch = None
         self._sample_rate = 0
         self._window = np.empty(0, dtype=np.float32)
@@ -52,6 +59,14 @@ class SpectrumAnalyzer:
         self._window = np.zeros(size, dtype=np.float32)
         self._smoothed.fill(0.0)
 
+    def _learn_noise(self, dbfs: np.ndarray, elapsed: float) -> None:
+        if np.all(dbfs <= DIGITAL_SILENCE_DBFS):
+            return
+        weight = 1.0 - math.exp(-elapsed / NOISE_SMOOTHING_SECONDS)
+        self._level += weight * (np.maximum(dbfs, DIGITAL_SILENCE_DBFS) - self._level)
+        risen = np.minimum(self._noise + NOISE_RISE_DB_PER_SECOND * elapsed, _MAX_NOISE_DBFS)
+        self._noise = np.minimum(self._level, risen)
+
     def update(
         self,
         samples: object,
@@ -60,7 +75,7 @@ class SpectrumAnalyzer:
         stream_epoch: int,
         elapsed: float = 1.0 / SPECTRUM_FPS,
     ) -> tuple[int, ...]:
-        """Append a latest block and return one fixed-range, smoothed protocol frame."""
+        """Append a latest block and return one smoothed protocol frame."""
         _validate_sample_rate(sample_rate)  # validates the negotiated rate
         if isinstance(stream_epoch, bool) or not isinstance(stream_epoch, int) or stream_epoch < 0:
             raise ValueError("stream epoch must be a non-negative integer")
@@ -78,6 +93,8 @@ class SpectrumAnalyzer:
                 self._window[: -block.size] = self._window[block.size :]
                 self._window[-block.size :] = block
 
-        target = display_levels(_band_dbfs(self._window, sample_rate), self._floor_dbfs)
+        dbfs = _band_dbfs(self._window, sample_rate)
+        self._learn_noise(dbfs, elapsed)
+        target = display_levels(dbfs, self._noise + NOISE_HEADROOM_DB)
         self._smoothed = smooth_spectrum(self._smoothed, target, elapsed)
         return quantize_spectrum(self._smoothed)

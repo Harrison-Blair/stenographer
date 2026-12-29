@@ -262,13 +262,6 @@ class LiveSession:
         return self._queue.qsize()
 
     @property
-    def meter_floor_dbfs(self) -> float:
-        floor = self._cfg.feedback.spectrum_floor_dbfs
-        if isinstance(floor, tuple):
-            floor = floor[0]
-        return float(floor)
-
-    @property
     def failed_phrase_count(self) -> int:
         with self._lock:
             return self._failed_phrase_count

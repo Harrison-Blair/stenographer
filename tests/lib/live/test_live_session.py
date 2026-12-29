@@ -307,7 +307,6 @@ def _make_session(
     availability=(True, None),
     platform_error=None,
     start=True,
-    feedback_floor=-45.0,
     diarizer=None,
     **session_options,
 ):
@@ -342,7 +341,6 @@ def _make_session(
     cfg = SimpleNamespace(
         asr=SimpleNamespace(),
         audio=SimpleNamespace(input_device=None),
-        feedback=SimpleNamespace(spectrum_floor_dbfs=feedback_floor),
     )
     session = live_session.LiveSession(
         cfg,
@@ -592,14 +590,6 @@ def test_toggle_off_catches_up_with_silence_and_stop_shuts_sources(monkeypatch, 
     assert not rig.recorder.running
     assert not rig.system.running
     assert rig.worker.stopped
-    assert rig.writer.closed
-
-
-def test_meter_floor_uses_the_low_frequency_profile_value(monkeypatch, tmp_path):
-    rig = _make_session(monkeypatch, tmp_path, start=False, feedback_floor=(-81.0, -65.0, -72.0))
-
-    assert rig.session.meter_floor_dbfs == -81.0
-    rig.session.stop()
     assert rig.writer.closed
 
 
