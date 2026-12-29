@@ -74,8 +74,8 @@ class LinuxPlatform(DiagnosticsHostMixin):
         self,
         *,
         lock: threading.RLock,
-        bindings: dict[str, frozenset[int]],
-        on_binding_start: Callable[[str], None],
+        binding: frozenset[int],
+        on_binding_start: Callable[[], None],
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> HotkeyListener:
@@ -83,7 +83,7 @@ class LinuxPlatform(DiagnosticsHostMixin):
 
         return EvdevHotkeyListener(
             lock=lock,
-            bindings=bindings,
+            binding=binding,
             on_binding_start=on_binding_start,
             cancel=cancel,
             on_cancel=on_cancel,

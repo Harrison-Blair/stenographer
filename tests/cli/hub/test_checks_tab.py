@@ -1074,7 +1074,7 @@ def test_checks_hotkey_row_shows_the_key_name_only(monkeypatch, tmp_path):
     report = doctor_view.build_report(config)
 
     (hotkey,) = [check for check in report.checks if check.check_id == "hotkey_access_ok"]
-    assert hotkey.detail == "KEY_RIGHTCTRL"
+    assert hotkey.detail == "KEY_RIGHTALT"
 
 
 def test_checks_refine_service_check_asks_nothing_when_refine_is_off(monkeypatch):

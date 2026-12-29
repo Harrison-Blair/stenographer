@@ -190,18 +190,10 @@ class Daemon:
             else frozenset()
         )
 
-        def on_binding_start(_name: str) -> None:
-            daemon.on_toggle_press()
-
         listener = plat.hotkey_listener(
             lock=threading.RLock(),
-            bindings={
-                "binding": parse_binding(cfg.hotkey.binding, keys),
-                "general_binding": parse_binding(
-                    cfg.hotkey.general_binding, keys, setting="hotkey.general_binding"
-                ),
-            },
-            on_binding_start=on_binding_start,
+            binding=parse_binding(cfg.hotkey.binding, keys),
+            on_binding_start=daemon.on_toggle_press,
             cancel=cancel,
             on_cancel=daemon.on_cancel,
         )

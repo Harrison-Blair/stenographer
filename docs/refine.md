@@ -14,9 +14,8 @@ there.
 
 ## What refine does
 
-Both dictation keys give the same cleanup. The overlay shows Transcribing,
-Refining, and Delivering, then briefly reports Applied, Skipped, or Fallback.
-It never displays transcript content.
+The overlay shows Transcribing, Refining, and Delivering, then briefly reports
+Applied, Skipped, or Fallback. It never displays transcript content.
 
 Speech is not writing. You restart sentences, you say "um", you correct
 yourself half a word in. Refine removes that without changing what you said:

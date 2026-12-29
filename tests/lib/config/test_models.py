@@ -26,8 +26,7 @@ def test_config_error_message():
 
 def test_defaults_match_spec():
     d = Config.defaults()
-    assert d.hotkey.binding == "KEY_RIGHTCTRL"
-    assert d.hotkey.general_binding == "KEY_RIGHTALT"
+    assert d.hotkey.binding == "KEY_RIGHTALT"
     assert d.hotkey.cancel_binding == "KEY_ESC"
     assert d.audio.input_device is None
     assert d.asr.idle_unload_seconds == 900
@@ -76,10 +75,10 @@ def test_write_default_round_trips(tmp_path):
     assert Config.load(p) == Config.defaults()
 
 
-def test_default_template_ships_the_two_dictation_bindings():
+def test_default_template_ships_one_dictation_binding():
     text = default_toml()
-    assert 'binding = "KEY_RIGHTCTRL"' in text
-    assert 'general_binding = "KEY_RIGHTALT"' in text
+    assert 'binding = "KEY_RIGHTALT"' in text
+    assert "general_binding" not in text
     # No placeholder survived, and nothing else is left unrendered.
     assert "{" not in text
 
@@ -302,7 +301,7 @@ def test_invalid_utf8_is_a_file_config_error(tmp_path):
     assert "UTF-8" in exc.value.reason
 
 
-@pytest.mark.parametrize("field", ["binding", "general_binding", "cancel_binding"])
+@pytest.mark.parametrize("field", ["binding", "cancel_binding"])
 @pytest.mark.parametrize("chord", ["KEY_F8+", "KEY_NOT_A_REAL_KEY"])
 def test_invalid_hotkey_chord_names_its_field(field, chord):
     with pytest.raises(ConfigError) as exc:

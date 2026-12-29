@@ -13,7 +13,7 @@ from tests.cli.hub.support import _config_path, _fields, _layout_problems
 
 FAIL = "\N{MULTIPLICATION SIGN}"
 PAGE = (
-    ("KEYS", ("Dictation key", "Second dictation key", "Cancel key")),
+    ("KEYS", ("Dictation key", "Cancel key")),
     ("AUDIO", ("Microphone", "Volume", "Sound pack", "Overlay")),
     ("TEXT", ("Vocabulary", "Restore clipboard")),
     ("REFINE", ("Refine", "Host", "Model")),
@@ -21,7 +21,7 @@ PAGE = (
     ("SYSTEM", ("Usage history", "Idle unload")),
 )
 SIZES = [(150, 45), (120, 35), (100, 30), (80, 24), (60, 16)]
-SHIFTED = default_toml().replace('binding = "KEY_RIGHTCTRL"', 'binding = "KEY_RIGHTSHIFT"', 1)
+SHIFTED = default_toml().replace('binding = "KEY_RIGHTALT"', 'binding = "KEY_RIGHTSHIFT"', 1)
 
 
 class IdleServices:
@@ -142,7 +142,7 @@ async def test_message_line_shows_the_default_of_the_selected_row_not_the_row(tm
     app = _app(tmp_path, SHIFTED)
     async with app.run_test(size=(120, 35)) as pilot:
         await _open(pilot)
-        assert "default KEY_RIGHTCTRL" in _message(app)
+        assert "default KEY_RIGHTALT" in _message(app)
         row, _col = _find(app, "Dictation key")
         assert "default" not in _lines(app)[row]
         await pilot.press("down")

@@ -56,8 +56,8 @@ class Platform(Protocol):
         self,
         *,
         lock: threading.RLock,
-        bindings: dict[str, frozenset[int]],
-        on_binding_start: Callable[[str], None],
+        binding: frozenset[int],
+        on_binding_start: Callable[[], None],
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> HotkeyListener: ...

@@ -35,8 +35,8 @@ def test_provider_speaks_the_evdev_key_vocabulary():
 def test_provider_builds_an_evdev_listener_without_touching_a_device():
     listener = LinuxPlatform().hotkey_listener(
         lock=threading.RLock(),
-        bindings={"default": frozenset({97})},
-        on_binding_start=lambda _name: None,
+        binding=frozenset({97}),
+        on_binding_start=lambda: None,
         cancel=frozenset({1}),
     )
     assert isinstance(listener, EvdevHotkeyListener)
