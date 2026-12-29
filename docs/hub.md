@@ -704,12 +704,12 @@ Settings apply to new sessions and jobs. Recordings that run and file jobs that
 you already submitted keep their settings.
 
 After a save that changes a setting of dictation, the hub restarts the dictation
-service if it is active and shows `Saved. Dictation restarted.` A restart ends a
+service if it is active or failed to start, and shows `Saved. Dictation restarted.` A restart ends a
 dictation in progress; a recording in the hub goes on. If the restart fails, a
 notice shows the reason and the saved file stays. If the service stops again
 within 2 seconds, the notice is `Dictation did not start. Open Checks.` The hub
-does not restart dictation when only the echo filter changed, when the service is
-not active, or when `STENOGRAPHER_CONFIG` is set. In the last case, restart
+does not restart dictation when only the echo filter changed, when the service was
+stopped, or when `STENOGRAPHER_CONFIG` is set. In the last case, restart
 dictation yourself. After you edit the file by hand, also restart the service
 yourself.
 

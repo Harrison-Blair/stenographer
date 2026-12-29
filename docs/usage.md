@@ -76,8 +76,8 @@ stop ends after 10 minutes, and its text is pasted. The dictation chord cannot
 contain Escape, which is the cancel key.
 
 When hub Settings saves the file, it keeps comments and settings that
-Stenographer does not know about. If the service is active and one of its settings
-changed, the hub restarts it. Restart it yourself after you edit the file by hand,
+Stenographer does not know about. If one of the settings of the service
+changed, the hub restarts it, unless the service was stopped. Restart it yourself after you edit the file by hand,
 or when `STENOGRAPHER_CONFIG` is set:
 
 ```sh
