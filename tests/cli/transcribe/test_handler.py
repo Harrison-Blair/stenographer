@@ -61,7 +61,7 @@ def _spoken_clip(monkeypatch, tmp_path, text: str):
     return path
 
 
-@pytest.mark.parametrize("failure_phase", [None, "decode", "format"])
+@pytest.mark.parametrize("failure_phase", [None, "decode", "text"])
 def test_file_transcription_closes_and_summarizes_success_or_failure(
     failure_phase,
     monkeypatch,
@@ -73,13 +73,13 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
 
     path = _wav(tmp_path)
     decode_error = RuntimeError("private decode detail")
-    format_error = RuntimeError("private format detail")
+    text_error = RuntimeError("private text detail")
     close_error = RuntimeError("cleanup detail")
     instances = []
 
     class FailingText(str):
-        def split(self, *args, **kwargs):
-            raise format_error
+        def strip(self, *args, **kwargs):
+            raise text_error
 
     class ModelDouble:
         def __init__(self):
@@ -92,7 +92,7 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
             return TranscriptionResult(
                 text=(
                     FailingText("sensitive transcript")
-                    if failure_phase == "format"
+                    if failure_phase == "text"
                     else "sensitive transcript"
                 ),
                 duration_seconds=samples.size / SAMPLE_RATE,
@@ -106,13 +106,13 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
 
     monkeypatch.setattr(bark_download, "is_model_cached", lambda: True)
     monkeypatch.setattr(model, "Model", ModelDouble)
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     with caplog.at_level(logging.INFO, logger="stenographer.lib.transcribe.pipeline"):
         if failure_phase:
             with pytest.raises(RuntimeError) as raised:
                 cmd_transcribe.__wrapped__(args, Config.defaults())
-            expected = decode_error if failure_phase == "decode" else format_error
+            expected = decode_error if failure_phase == "decode" else text_error
             assert raised.value is expected
         else:
             assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 0
@@ -133,7 +133,7 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
     assert "total_ms=" in summary
     assert "sensitive transcript" not in summary
     assert "private decode detail" not in summary
-    assert "private format detail" not in summary
+    assert "private text detail" not in summary
     assert "cleanup detail" not in summary
 
     if failure_phase:
@@ -144,14 +144,14 @@ def test_file_transcription_closes_and_summarizes_success_or_failure(
             else ("chars_out=",)
         ):
             assert absent not in summary
-        if failure_phase == "format":
+        if failure_phase == "text":
             assert "chars_raw=20" in summary
         assert capsys.readouterr().out == ""
     else:
         assert "outcome=OK" in summary
         for present in ("segments=0", "words=0", "chars_raw=20", "chars_out=21"):
             assert present in summary
-        assert capsys.readouterr().out == "Sensitive transcript \n"
+        assert capsys.readouterr().out == "sensitive transcript \n"
 
 
 @pytest.mark.parametrize(("speech", "outcome"), [(0.0, "SILENT"), (0.4, "OK")])
@@ -168,7 +168,7 @@ def test_the_outcome_follows_the_vad_and_the_file_is_decoded_either_way(
 
     monkeypatch.setattr(dictation_vad, "speech_seconds", vad)
     path = _spoken_clip(monkeypatch, tmp_path, "hello there")
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     with caplog.at_level(logging.INFO, logger="stenographer.lib.transcribe.pipeline"):
         assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 0
@@ -178,7 +178,7 @@ def test_the_outcome_follows_the_vad_and_the_file_is_decoded_either_way(
     [summary] = [m for m in caplog.messages if m.startswith("pipeline: utterance ")]
     assert f"outcome={outcome}" in summary
     assert f"vad_frames={round(speech * SAMPLE_RATE)}" in summary
-    assert capsys.readouterr().out == "Hello there \n"
+    assert capsys.readouterr().out == "hello there \n"
 
 
 def test_a_missing_file_gets_the_cannot_read_error_before_the_model_cache_is_consulted(
@@ -192,7 +192,7 @@ def test_a_missing_file_gets_the_cannot_read_error_before_the_model_cache_is_con
     monkeypatch.setattr(bark_download, "is_model_cached", lambda: consulted.append("probe") or True)
     path = tmp_path / "absent.wav"
 
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 2
 
@@ -223,7 +223,7 @@ def test_an_unreadable_file_is_reported_before_an_uncached_model(monkeypatch, tm
     path = tmp_path / "clip.wav"
     path.write_bytes(b"RIFF not really a wave file at all")
 
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 2
 
@@ -243,7 +243,7 @@ def test_an_uncached_model_is_refused_with_the_download_instruction(
 
     path = _wav(tmp_path)
 
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 78
 
@@ -262,7 +262,7 @@ def test_audio_that_cannot_be_decoded_is_refused_with_its_path(monkeypatch, tmp_
     path.write_bytes(b"RIFF not really a wave file at all")
     monkeypatch.setattr(bark_download, "is_model_cached", lambda: True)
 
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 2
 
@@ -279,7 +279,7 @@ def test_a_damaged_wav_needs_ffmpeg_when_ffmpeg_is_missing(monkeypatch, tmp_path
     path.write_bytes(b"RIFF not really a wave file at all")
     monkeypatch.setattr(bark_download, "is_model_cached", lambda: True)
 
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 69
 
@@ -312,7 +312,7 @@ def test_a_close_failure_surfaces_when_the_run_itself_succeeded(monkeypatch, tmp
 
     monkeypatch.setattr(bark_download, "is_model_cached", lambda: True)
     monkeypatch.setattr(model, "Model", ModelDouble)
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     with (
         caplog.at_level(logging.INFO, logger="stenographer.lib.transcribe.pipeline"),
@@ -341,7 +341,7 @@ def test_a_model_that_never_loads_is_summarized_without_a_close(monkeypatch, tmp
 
     monkeypatch.setattr(bark_download, "is_model_cached", lambda: True)
     monkeypatch.setattr(model, "Model", refuse)
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     with (
         caplog.at_level(logging.INFO, logger="stenographer.lib.transcribe.pipeline"),
@@ -376,7 +376,7 @@ class _Refiner:
 
 
 def _refine_args(path, **overrides) -> argparse.Namespace:
-    state = {"file": str(path), "raw": False, "refine": False}
+    state = {"file": str(path), "refine": False}
     state.update(overrides)
     return argparse.Namespace(**state)
 
@@ -433,23 +433,6 @@ def test_the_daemon_setting_is_not_inherited_by_a_file_transcription(
     assert [entry["enabled"] for entry in refine_capture.built] == [True]
 
 
-def test_raw_output_is_never_refined(refine_capture, monkeypatch, tmp_path, capsys):
-    """``--raw`` means exactly what the decoder produced; a cleanup pass on top
-    of it would make the flag a lie."""
-    path = _spoken_clip(monkeypatch, tmp_path, SPOKEN)
-
-    assert (
-        cmd_transcribe.__wrapped__(_refine_args(path, raw=True, refine=True), Config.defaults())
-        == 0
-    )
-
-    assert refine_capture.built == []
-    assert refine_capture.refiner.calls == []
-    captured = capsys.readouterr()
-    assert captured.out == f"{SPOKEN}\n"
-    assert "--raw skips refinement requested by --refine" in captured.err
-
-
 def test_a_short_transcript_is_below_the_threshold_and_is_printed_unrefined(
     refine_capture, monkeypatch, tmp_path, capsys
 ):
@@ -458,8 +441,8 @@ def test_a_short_transcript_is_below_the_threshold_and_is_printed_unrefined(
     assert cmd_transcribe.__wrapped__(_refine_args(path, refine=True), Config.defaults()) == 0
 
     assert refine_capture.refiner.calls == []
-    # The formatter's dictation trailing space, unchanged by the skipped stage.
-    assert capsys.readouterr().out == "Ship it on friday \n"
+    # The dictation trailing space, unchanged by the skipped stage.
+    assert capsys.readouterr().out == "ship it on friday \n"
 
 
 def test_transcribe_refine_sends_the_configured_vocabulary(ollama_wire, monkeypatch, tmp_path):
@@ -511,12 +494,12 @@ def test_a_file_libsndfile_cannot_read_is_decoded_through_ffmpeg(monkeypatch, tm
 
     monkeypatch.setattr(bark_download, "is_model_cached", lambda: True)
     monkeypatch.setattr(model, "Model", ModelDouble)
-    args = argparse.Namespace(file=str(_m4a(tmp_path)), raw=False, refine=False)
+    args = argparse.Namespace(file=str(_m4a(tmp_path)), refine=False)
 
     assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 0
 
     assert heard == [SAMPLE_RATE]
-    assert capsys.readouterr().out == "Hello there \n"
+    assert capsys.readouterr().out == "hello there \n"
 
 
 def test_a_file_that_needs_ffmpeg_ends_with_a_clear_message_when_it_is_missing(
@@ -528,7 +511,7 @@ def test_a_file_that_needs_ffmpeg_ends_with_a_clear_message_when_it_is_missing(
     monkeypatch.setattr(SubprocessFfmpegDecoder, "available", lambda self: False)
     monkeypatch.setattr(bark_download, "is_model_cached", lambda: True)
     path = _m4a(tmp_path)
-    args = argparse.Namespace(file=str(path), raw=False, refine=False)
+    args = argparse.Namespace(file=str(path), refine=False)
 
     assert cmd_transcribe.__wrapped__(args, Config.defaults()) == 69
 

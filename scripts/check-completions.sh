@@ -19,7 +19,7 @@ checked_shells=()
 cat > "${completion_tmp}/cases" <<'CASES'
 run|stenographer 
 download|stenographer model 
---raw|stenographer transcribe --
+--refine|stenographer transcribe --
 sounds|stenographer s
 minimal-ui|stenographer sounds m
 --preview|stenographer sounds --p

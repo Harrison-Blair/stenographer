@@ -95,8 +95,6 @@ and transcript are discarded, and nothing is pasted. The focused application
 still receives the Escape keypress. If cancellation happens during ASR decode,
 the run finishes at the next decode boundary, but the result is still discarded.
 
-The formatter capitalizes the pronoun `i`, including when surrounded by punctuation.
-
 Invalid binding errors identify the affected `hotkey` setting.
 
 Set `cancel_binding = ""` to disable this behavior, or choose another evdev

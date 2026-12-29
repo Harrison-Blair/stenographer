@@ -4,8 +4,7 @@
 Three real, non-mocked checks:
 
   * equivalence  — the public ``transcribe`` command produces the same text as
-    the surviving model.Model + format.format_transcript API on the same
-    machine-supplied 16 kHz WAV.
+    the surviving model.Model API on the same machine-supplied 16 kHz WAV.
   * conversion   — a 48 kHz stereo rendering produces the same transcript as
     the source mono 16 kHz recording.
   * read errors  — corrupt files and directories fail concisely before model
@@ -55,7 +54,6 @@ def _read(path: pathlib.Path):
 def test_cli_transcribe_matches_surviving_api(tmp_path, monkeypatch, capsys):
     from stenographer.cli import main
     from stenographer.lib.transcribe import model
-    from stenographer.lib.transcribe.format import format_transcript
 
     samples = _read(_CLIP)
     config_path = tmp_path / "config.toml"
@@ -64,7 +62,7 @@ def test_cli_transcribe_matches_surviving_api(tmp_path, monkeypatch, capsys):
 
     m = model.Model()
     try:
-        expected = format_transcript(m.transcribe(samples).text)
+        expected = m.transcribe(samples).text
     finally:
         m.close()
 

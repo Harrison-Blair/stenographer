@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """``stenographer transcribe``: transcribe an audio file.
 
-The same speech check, the same downmix, the same formatter call and the same summary
+The same speech check, the same downmix, the same transcript text and the same summary
 line as the daemon's pipeline — via ``transcribe.pipeline`` — so a file run is
 a faithful rehearsal of a dictation instead of a second, subtly different one.
 
@@ -9,8 +9,7 @@ a faithful rehearsal of a dictation instead of a second, subtly different one.
 ``[stenographer.refine] enabled``: a one-off file transcription should not
 start sending text to a model because the daemon was configured to. Everything
 else about the stage — host, model, threshold, guard, fail-open — is shared
-with the daemon path. ``--raw`` wins over it, since raw means "exactly what the
-decoder produced".
+with the daemon path.
 
 One deliberate difference: the speech check here only *reports*. A file the
 user named explicitly is decoded whatever the VAD finds, because the answer they
@@ -46,7 +45,7 @@ def _refine(
     from stenographer.lib.refine.factory import build_refiner
     from stenographer.lib.transcribe.pipeline import apply_refinement
 
-    if args.raw or not args.refine:
+    if not args.refine:
         return text
     refiner = build_refiner(
         cfg.refine,
@@ -71,21 +70,17 @@ def cmd_transcribe(args: argparse.Namespace, cfg: Config) -> int:
 
     from stenographer.lib.files.media import inspect_media, iter_media_audio
     from stenographer.lib.live.models import vad_model_path
+    from stenographer.lib.platform import current_platform
     from stenographer.lib.transcribe.dictation_vad import speech_seconds
     from stenographer.lib.transcribe.pipeline import (
-        apply_formatting,
         apply_levels,
         apply_recognition,
         apply_speech,
+        apply_transcript,
         log_summary,
         transcript_text,
     )
     from stenographer.lib.transcribe.utterance_record import UtteranceRecord
-
-    if args.raw and args.refine:
-        print("stenographer: --raw skips refinement requested by --refine", file=sys.stderr)
-
-    from stenographer.lib.platform import current_platform
 
     path = pathlib.Path(args.file)
     decoder = current_platform().ffmpeg_decoder()
@@ -156,9 +151,8 @@ def cmd_transcribe(args: argparse.Namespace, cfg: Config) -> int:
         apply_recognition(record, result)
         session.checkpoint(record.analytics_id, "accepted_recognition", analytics_metrics(record))
         terminal = "error"
-        format_started_at = time.perf_counter()
-        text = transcript_text(result, raw=args.raw)
-        apply_formatting(record, text, started_at=format_started_at, ready_at=time.perf_counter())
+        text = transcript_text(result)
+        apply_transcript(record, text, ready_at=time.perf_counter())
         text = _refine(cfg, args, text, record)
         terminal = "success" if result.text.strip() else "empty"
     except Exception:

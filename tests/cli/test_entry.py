@@ -82,13 +82,7 @@ def test_sounds_command_forms_parse_and_conflicts_exit_two():
             ["transcribe", "clip.wav"],
             "transcribe.handler",
             "cmd_transcribe",
-            {"command": "transcribe", "file": "clip.wav", "raw": False},
-        ),
-        (
-            ["transcribe", "clip.wav", "--raw"],
-            "transcribe.handler",
-            "cmd_transcribe",
-            {"file": "clip.wav", "raw": True},
+            {"command": "transcribe", "file": "clip.wav", "refine": False},
         ),
         (
             ["model", "download"],
@@ -260,8 +254,8 @@ def test_command_surface():
     examples = [
         (["run"], {"command": "run"}),
         (
-            ["transcribe", "clip.wav", "--raw", "--refine"],
-            {"file": "clip.wav", "raw": True, "refine": True},
+            ["transcribe", "clip.wav", "--refine"],
+            {"file": "clip.wav", "refine": True},
         ),
         (
             ["model", "download", "--asr", "--refine"],
@@ -316,6 +310,8 @@ def test_command_surface():
         assert all(parsed[key] == value for key, value in expected.items())
     with pytest.raises(SystemExit):
         parser.parse_args(["model"])
+    with pytest.raises(SystemExit):
+        parser.parse_args(["transcribe", "clip.wav", "--raw"])
 
 
 def test_information_commands_do_not_initialize_logging(monkeypatch, capsys):

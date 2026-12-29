@@ -56,7 +56,7 @@ def build_messages(
     """The system turn, the few-shot turns, and the utterance to clean.
 
     A non-empty *vocabulary* adds one system turn after the benchmark prompt;
-    an empty one leaves the messages exactly as they were before it existed.
+    an empty one adds nothing.
     """
 
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]

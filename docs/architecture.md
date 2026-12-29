@@ -13,7 +13,7 @@ their existing paths in `assets/`.
 - `config/`: frozen models, defaults, validation, preservation, backups,
   conflict detection, and saving. No configuration migration is needed.
 - `audio/`, `hotkey/`, and `transcribe/`: recording and measurements, binding
-  vocabulary, session/cancel chord tracking, ASR workers, formatting, and
+  vocabulary, session/cancel chord tracking, ASR workers, and
   utterance records.
 - `live/`: live phrase segmentation, the speaker line rule shared by Record,
   file jobs, and reprocessing, session coordination, and private audio and
@@ -21,7 +21,7 @@ their existing paths in `assets/`.
 - `files/` and `sessions/`: the serial file transcription queue and media
   decoding, and saved sessions with their revisions, search, reprocessing,
   export, and playback audio.
-- `refine/`: the local-model cleanup stage between formatting and
+- `refine/`: the local-model cleanup stage between transcription and
   delivery — pure request building, response parsing and the output guard, the
   Ollama client, and the refiner behind a protocol whose null implementation is
   what a disabled stage gets. It is the one domain that makes a network call

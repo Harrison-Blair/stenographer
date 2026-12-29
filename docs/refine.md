@@ -2,8 +2,8 @@
 
 # Refine: local cleanup
 
-Refine is a second pass over a finished transcript. After the local formatter
-has done its work and before anything is pasted, the text goes to a model
+Refine is a second pass over a finished transcript. After the speech model has
+done its work and before anything is pasted, the text goes to a model
 running on your own machine through [Ollama](https://ollama.com), and the
 cleaned result is what lands at your cursor.
 
@@ -26,18 +26,15 @@ yourself half a word in. Refine removes that without changing what you said:
 - Hesitation fillers and accidental repeated words go away. A deliberate
   opener — "hey", "yeah", "okay" — stays, because it is part of the message.
 - Punctuation and capitalization are fixed.
-- A topic shift starts a new paragraph; a spoken list becomes lines starting
-  with `- `.
-- Steps you number aloud — "first ..., second ..., third ...", or "then",
-  "next", "finally" — each get their own line, and your ordinal words stay
-  as the numbering. No `- ` and no `1.` is added; see [What you will
-  see](#what-you-will-see) for how to say a list so it lands as one.
+- The model is asked for plain running text, with no lists and no paragraph
+  breaks: items and steps you say aloud stay in their sentences, and words such
+  as "first" and "second" stay.
 
 The prompt instructs the model not to summarize, answer or respond,
-add facts, or add headers, bold, digit-numbered lists, or other markdown. It
+add facts, or add line breaks, lists, headers, bold, or other markdown. It
 also instructs the model to preserve names, numbers, and quoted phrases. The
-output guard checks formatting, length, and numerals; it does not enforce
-semantic fidelity.
+output guard checks for a wrapped or empty reply, its length, and its numerals;
+it does not enforce line layout or semantic fidelity.
 
 ## Privacy
 
@@ -95,9 +92,6 @@ To try it on a file without touching the daemon's settings:
 stenographer transcribe recording.wav --refine
 ```
 
-When `--raw` and `--refine` are both supplied, `--raw` skips refinement and the
-command prints a notice to standard error.
-
 That flag is a deliberate opt-in and does not read `enabled`, so a configured
 daemon does not make one-off file transcriptions start calling a model.
 
@@ -140,8 +134,8 @@ output before you trust it.
 ### Short utterances
 
 A four-word utterance has nothing to clean up, and a model round-trip on it is
-pure latency. An utterance of fewer than 10 words goes straight from the local
-formatter to your cursor, exactly as it does with refine off.
+pure latency. An utterance of fewer than 10 words goes straight from the speech
+model to your cursor, exactly as it does with refine off.
 
 Thinking is always disabled, whatever model you choose. It is sent as `think: false` on every request, including to
 models that cannot think, which ignore it. Turning it on made a 2-second
@@ -161,8 +155,8 @@ vocabulary = ["PipeWire", "Kubernetes", "Siobhan"]
 
 Every refine request carries the list: dictation, hub file jobs, and
 `stenographer transcribe --refine`. It adds one instruction after the built-in
-prompt and names each term. An empty list, the default, sends the same request
-as before the setting existed. The list guides how refine spells a term that the speech model already heard;
+prompt and names each term. An empty list, the default, adds no instruction.
+The list guides how refine spells a term that the speech model already heard;
 it does not change what the speech model hears.
 
 Each term is trimmed, must not be empty, must not hold a line break, and may
@@ -195,30 +189,9 @@ The common case is the last one — cancelling while a warm model composes a
 reply — so the hotkey is free again in roughly the time an ordinary reply
 takes, not stuck for a cold load it never needed.
 
-### Saying a list
-
-The model only lifts items out into lines when you give it a lead-in it can
-put a colon after, then pause, then say the items on their own. Items that
-are the object of a running sentence stay a sentence: "I need eggs, milk,
-and bread" is delivered as exactly that.
-
-- "Three things for today. Fix the overlay bug, write the release notes, run
-  the acceptance pass." becomes a lead-in line and three `- ` lines.
-- "Shopping list. Eggs, milk, bread, and coffee." does the same. So do "a
-  few things", "here's what I need from you", and "the following".
-- "First, start the daemon. Second, cancel during the refining pill. Third,
-  dictate again." becomes three lines that keep *First*, *Second* and
-  *Third*. This works mid-message too, with sentences before and after. Say
-  each step as its own sentence; "first X, then Y, then Z" said as one
-  sentence stays one sentence.
-
-Saying "colon" or "dash" out loud does not help: the word is transcribed
-and the model keeps it. "Bullet point" before each item works, but it is
-what you get if the refine fails open.
-
 ## When it does not work
 
-The stage fails open, always. On any of the following, the locally formatted
+The stage fails open, always. On any of the following, the local
 transcript is delivered unchanged and the daemon logs one line saying why.
 A cancelled utterance is not one of these: nothing is pasted at all, refined
 or not, and it is recorded as its own outcome rather than a failure — see

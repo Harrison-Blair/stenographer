@@ -115,11 +115,10 @@ def test_encode_is_the_exact_bytes_that_go_on_the_wire():
     assert json.loads(encode({"a": 1})) == {"a": 1}
 
 
-#: The wire body captured at the base commit (51c4537), before the vocabulary
-#: existed, for ``alpha bravo charlie delta echo`` with ``test-model``, 5 words
-#: and ``keep_alive`` 900. An empty vocabulary must keep it
-#: byte-for-byte.
-_BASE_BODY_DIGEST = "1b86b793c05c8491508ef17f0803f372e24d1d00efeb0a88234d91ad396b0946"
+#: The wire body without a vocabulary, for ``alpha bravo charlie delta echo``
+#: with ``test-model``, 5 words and ``keep_alive`` 900; re-captured when the
+#: prompt changes. An empty vocabulary must keep it byte-for-byte.
+_BASE_BODY_DIGEST = "627049a7167e14169af0149db2bdb2ebd250ee197973d25ac189bb1e3cc9f076"
 
 
 def _base_input_body(**extra):
