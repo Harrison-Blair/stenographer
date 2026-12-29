@@ -7,9 +7,9 @@ collection time so the imports never run in the unit suite; a marker-based skip
 would already have imported the module. Integration tests in any other file are
 collected and then skipped by :func:`pytest_runtest_setup`.
 
-The unit suite is also fenced off from the user's own directories and from the
-network: see :func:`_isolate_host_directories` and
-:func:`_block_outbound_connections`.
+The unit suite is also fenced off from the user's own directories, from the
+network and from the dictation service: see :func:`_isolate_host_directories`,
+:func:`_block_outbound_connections` and :func:`refused_service_restarts`.
 """
 
 from __future__ import annotations
@@ -131,6 +131,37 @@ def _block_outbound_connections(request, monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _connect)
     monkeypatch.setattr(socket.socket, "connect_ex", _connect_ex)
     monkeypatch.setattr(socket, "create_connection", _create_connection)
+
+
+@pytest.fixture(autouse=True)
+def refused_service_restarts(request, monkeypatch):
+    """Fail a unit test that reaches the real restart of the dictation service.
+
+    The hub restarts the service after a save, and the user of this machine may
+    dictate while the suite runs. The refusal is a ``BaseException``, but a hub
+    worker can still keep it from the test, so the teardown fails the test too.
+    Yields the list of refused restarts; only the test of this guard empties it.
+    """
+
+    refused: list[str] = []
+    if request.node.get_closest_marker("integration") is not None:
+        yield refused
+        return
+    from stenographer.lib.platform.linux import probe
+
+    message = (
+        "a unit test reached the real restart of stenographer.service. "
+        "Give the hub a fake service, as `tests/cli/hub/support.py` does."
+    )
+
+    def refuse():
+        refused.append(message)
+        pytest.fail(message)
+
+    monkeypatch.setattr(probe, "restart_service", refuse)
+    yield refused
+    if refused:
+        pytest.fail(message)
 
 
 @pytest.fixture
