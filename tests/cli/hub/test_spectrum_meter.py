@@ -164,6 +164,43 @@ def test_system_sound_after_a_fade_out_matches_a_fresh_meter():
         assert model.rows == fresh.rows
 
 
+def test_the_system_meter_starts_at_minus_45_dbfs():
+    """Also after silence, which would teach a lower floor to a microphone meter."""
+    model = _on_model("system")
+    for _ in range(20):
+        model.feed(_tone(1000, 0.0003))
+    model.feed(_tone(1000, 10 ** (-46 / 20)))
+    assert max(_heights(model.rows)) == 0
+    model.feed(_tone(1000, 10 ** (-44 / 20)))
+    assert max(_heights(model.rows)) == 1
+
+
+async def test_another_microphone_starts_the_learned_floor_again():
+    quiet = np.random.default_rng(1).standard_normal(RATE * 2).astype(np.float32) * 0.0003
+    speech = _tone(200, 0.003, seconds=0.032)
+    meter = SpectrumMeter("mic", "Default input")
+    async with MeterApp(meter).run_test(size=(60, 16)):
+        meter.set_state("on")
+        for block in quiet.reshape(-1, 500):
+            meter.feed(block)
+        meter.set_state("idle")
+        # The same microphone keeps its floor over a new recording.
+        meter.set_device("Default input")
+        meter.set_state("on")
+        meter.feed(speech)
+        assert max(_heights(meter.model.rows)) > 0
+
+        meter.set_state("idle")
+        meter.set_device("USB microphone")
+        meter.set_state("on")
+        meter.feed(speech)
+        fresh = _on_model()
+        fresh.feed(speech)
+        assert meter.model.head[0].endswith("USB microphone")
+        assert max(_heights(fresh.rows)) == 0
+        assert meter.model.rows == fresh.rows
+
+
 class MeterApp(App):
     CSS = NO_BACKGROUND_CSS
 

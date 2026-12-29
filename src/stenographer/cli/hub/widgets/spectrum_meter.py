@@ -88,7 +88,7 @@ class SpectrumMeter(Widget):
         self.refresh()
 
     def set_device(self, device: str) -> None:
-        self.model.device = device
+        self.model.set_device(device)
         self.refresh()
 
     def render(self) -> Text:

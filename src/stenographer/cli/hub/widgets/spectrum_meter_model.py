@@ -58,6 +58,13 @@ class SpectrumMeterModel:
         self._level = -math.inf
         self._levels: deque[tuple[float, float]] = deque()
 
+    def set_device(self, device: str) -> None:
+        """Show *device*; another one has another noise, so the floor is learned again."""
+        with self._lock:
+            if device != self.device:
+                self.device = device
+                self._analyzer = SpectrumAnalyzer(learn_noise=self.source == "mic")
+
     @property
     def state(self) -> str:
         return self._state
