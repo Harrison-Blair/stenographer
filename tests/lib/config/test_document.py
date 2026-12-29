@@ -197,6 +197,26 @@ def test_save_defaults_replaces_a_config_too_broken_to_load(tmp_path):
     assert result.backup_path.read_bytes() == broken
 
 
+def test_save_defaults_creates_a_missing_nested_path_without_a_backup(tmp_path):
+    path = tmp_path / "nested" / "deeper" / "config.toml"
+
+    result = save_defaults(path)
+
+    assert (result.path, result.changed, result.backup_path) == (path.resolve(), True, None)
+    assert path.read_text(encoding="utf-8") == default_toml()
+
+
+def test_save_defaults_refuses_a_parent_that_is_a_regular_file(tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory\n", encoding="utf-8")
+
+    with pytest.raises(ConfigPersistenceError) as failure:
+        save_defaults(blocker / "config.toml")
+
+    assert str(blocker) in str(failure.value)
+    assert blocker.read_text(encoding="utf-8") == "not a directory\n"
+
+
 def test_save_writes_the_reviewed_config_and_keeps_the_previous_bytes(tmp_path):
     path = tmp_path / "config.toml"
     original = b"# exact original\n[stenographer.feedback]\nvolume = 0.25 # comment\n"

@@ -54,7 +54,6 @@ TOKEN_KEYS = {
     "Home/End": ("home", "end"),
     "End": ("end",),
     "D": ("shift+d",),
-    "Q": ("shift+q",),
     "del": ("delete",),
     "/": ("slash",),
     "?": ("question_mark",),

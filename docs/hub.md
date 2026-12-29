@@ -724,7 +724,9 @@ selected check with its state word, the result, fix guidance when available,
 `checked HH:MM` and the related path when one applies, and the buttons
 `[f] Fix: …` (for a warning or failure that has a fix), `[t] Test: …` (when
 the area has a test), `[l] Open log`, and `[c] Copy report`. The detail scrolls when it does not fit;
-`[m] Models…` and `[D] Defaults…` stay at its bottom. A row of
+`[m] Models…` and `[D] Defaults…` stay at its bottom. A failed check that
+no setting or dialog fixes, such as input access, shows its fix guidance and
+no Fix button. A row of
 buttons that does not fit on one line shows one button on each line.
 
 Checks has no frame of its own inside the Settings frame; in the wide and medium
@@ -745,7 +747,7 @@ no transcript text.
 | `enter` | Narrow tier: show the detail of the selected check. |
 | `escape` | Narrow tier: return from the detail to the list. |
 | `r` | Run the checks again. |
-| `f` | Fix: select the related Settings row, or open the Models dialog. |
+| `f` | Fix: select the related Settings row, or open the Models dialog. A check without either only repeats its fix guidance. |
 | `t` | Test the area of the selected check. |
 | `l` | Open the log. |
 | `c` | Copy the check report. |

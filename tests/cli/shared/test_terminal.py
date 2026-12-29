@@ -11,6 +11,7 @@ from stenographer.cli.shared.console import Console
 from stenographer.cli.shared.terminal import (
     ask_yes_no,
     load_document,
+    parse_bool,
 )
 from tests.cli.support import Terminal as _Terminal
 
@@ -24,6 +25,16 @@ def test_both_stream_ends_must_be_a_terminal(stdin_tty, stdout_tty, expected):
     stdout = _Terminal() if stdout_tty else io.StringIO()
 
     assert Console(stdin, stdout, io.StringIO()).interactive is expected
+
+
+@pytest.mark.parametrize(("answer", "expected"), [("yes", True), ("N", False), ("", True)])
+def test_bool_answers(answer, expected):
+    assert parse_bool(answer, True) is expected
+
+
+def test_bool_rejects_ambiguous_answer():
+    with pytest.raises(ValueError, match="yes or no"):
+        parse_bool("maybe", False)
 
 
 @pytest.mark.parametrize(("default", "marker"), [(True, "[Y/n]"), (False, "[y/N]")])
