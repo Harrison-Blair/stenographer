@@ -92,8 +92,9 @@
           </ul>
         </div>
         <div>
-          <h3>The network exception</h3>
-          <p>The cleanup pass is the one exception, and it runs by default. Its default host is <code>127.0.0.1</code>, so your transcript goes to a model on your own machine and no further. Point it somewhere else and your transcripts travel there — your config says so, and so does every daemon start. Turn it off in your config if you would rather skip it. While it is on, the hub also sends each saved transcript, or samples of a long one, to the same host for a session title.</p>
+          <h3>The network exceptions</h3>
+          <p>Each time you open the hub of a release build, or of a source build with a release tag in its history, it asks GitHub for the newest release tag. It sends none of your data and downloads nothing. When a newer release exists, a desktop notification gives you the command to run. The dictation service never asks.</p>
+          <p>The cleanup pass is the other exception, and it runs by default. Its default host is <code>127.0.0.1</code>, so your transcript goes to a model on your own machine and no further. Point it somewhere else and your transcripts travel there — your config says so, and so does every daemon start. Turn it off in your config if you would rather skip it. While it is on, the hub also sends each saved transcript, or samples of a long one, to the same host for a session title.</p>
         </div>
       </div>
     </section>

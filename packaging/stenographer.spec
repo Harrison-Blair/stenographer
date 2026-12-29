@@ -42,6 +42,10 @@ ASSET_DATAS = [
         or path.parent.relative_to(ASSET_SRC).as_posix() == NEMO_RUNTIME
     )
 ]
+# scripts/build.sh writes this file when the clone has a release tag.
+BASE_RELEASE = PROJECT_ROOT / "build" / "base_release"
+if BASE_RELEASE.is_file():
+    ASSET_DATAS.append((str(BASE_RELEASE), "stenographer/assets"))
 TEXTUAL_DATAS, TEXTUAL_BINARIES, TEXTUAL_IMPORTS = collect_all("textual")
 SHERPA_DATAS, SHERPA_BINARIES, SHERPA_IMPORTS = collect_all("sherpa_onnx")
 WEBRTC_DATAS, WEBRTC_BINARIES, WEBRTC_IMPORTS = collect_all("pywebrtc_audio")

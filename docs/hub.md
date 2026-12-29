@@ -12,6 +12,21 @@ While the hub is open, only the hub writes to the terminal. Log lines and the
 output of its child processes stay off the screen, and the log file still
 receives every record.
 
+## New releases
+
+Each time the hub opens, it sends one request to GitHub for the newest release
+tag, with the system `curl` and a limit of 5 seconds. If a newer release exists,
+a desktop notification names it and gives the command to run:
+
+- A release build: the [install command](../README.md#quick-install).
+- A build from source: `git pull && scripts/reinstall.sh`, to run in your source
+  folder. The check compares the release that the build is based on.
+
+Nothing installs by itself, and the notification shows at each start until you
+update. The request runs in the background: when it fails, for example offline,
+the hub shows no message. A run from a checkout, or a build from a clone without
+release tag in its history, does not check.
+
 ## Screens and keys
 
 Press `1`, `2`, or `3`, or click its name in the top line, to show a
