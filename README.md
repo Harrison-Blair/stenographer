@@ -140,8 +140,9 @@ sound_pack = "minimal-ui"
 ```
 
 CLI saves preserve comments and settings they do not know about. A save in the hub
-restarts dictation if its settings changed, unless the service was stopped. After you edit the file
-by hand, restart it with `systemctl --user restart stenographer.service`.
+restarts dictation if one of its settings changed, unless the service was stopped. After you edit the
+file by hand, or when `STENOGRAPHER_CONFIG` is set, restart it with
+`systemctl --user restart stenographer.service`.
 
 ## Dictate
 

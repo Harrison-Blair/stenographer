@@ -8,9 +8,10 @@ If overlay backend imports fail, reinstall using the README installation method.
 
 ## Configure a different workflow
 
-Change settings in [hub Settings](hub.md) or in the configuration file. Type a
-hotkey as `KEY_*` names, joined with `+` for a chord. `stenographer doctor`
-checks the microphone, clipboard, model, and input permissions.
+Change settings in [hub Settings](hub.md) or in the configuration file. In the
+file, type a hotkey as `KEY_*` names, joined with `+` for a chord.
+`stenographer doctor` checks the microphone, clipboard, model, and input
+permissions.
 
 ## Build the speech model
 
@@ -76,16 +77,17 @@ stop ends after 10 minutes, and its text is pasted. The dictation chord cannot
 contain Escape, which is the cancel key.
 
 When hub Settings saves the file, it keeps comments and settings that
-Stenographer does not know about. If one of the settings of the service
-changed, the hub restarts it, unless the service was stopped. Restart it yourself after you edit the file by hand,
-or when `STENOGRAPHER_CONFIG` is set:
+Stenographer does not know about. The save also restarts dictation if one of its
+settings changed, unless the service was stopped; the hub guide has [the full
+rule](hub.md#settings). Restart the service yourself after you edit the file by
+hand, or when `STENOGRAPHER_CONFIG` is set:
 
 ```sh
 systemctl --user restart stenographer.service
 ```
 
 The Defaults dialog of the hub Checks tab writes annotated defaults and backs up
-the previous configuration first. It restarts the service in the same way.
+the previous configuration first. It follows the same restart rule.
 
 ## Cancel a dictation
 
@@ -158,16 +160,17 @@ error.wav
 ```
 
 Each file must be a readable, nonempty, uncompressed PCM WAV shorter than 300
-ms. Restart the service after editing a custom pack; a save in the hub restarts it
-after you select one. An incomplete or invalid pack is ignored as a unit.
+ms. Restart the service after you edit a custom pack. If you select a pack in the
+hub, the save follows the restart rule above. An incomplete or invalid pack is
+ignored as a unit.
 
 ## View or remove statistics
 
-Statistics are local numeric records. Summary, export, and date-range deletion
-default to hotkey records; use `--source all` to include file records. Collection
-health covers all runs, regardless of filters, and reports when no runs have been
-recorded. View
-totals or export them:
+Statistics are local records of numbers. Each record also holds the microphone
+name, the model name, and the versions of the software and the system. Summary,
+export, and date-range deletion default to hotkey records; use `--source all` to
+include file records. Collection health covers all runs, regardless of filters,
+and reports when no runs have been recorded. View totals or export them:
 
 ```sh
 stenographer stats --source all
