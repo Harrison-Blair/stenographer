@@ -38,13 +38,17 @@ def test_generated_table_covers_every_evdev_key_and_button_name():
     assert expected - set(KEY_CODES) == set()
 
 
-def test_generated_names_match_the_linux_table():
-    evdev_table = EvdevKeyTable()
-    mismatched = {
-        code: (name, evdev_table.name(code))
-        for code, name in CODE_NAMES.items()
-        if evdev_table.name(code) != name
-    }
+def test_generated_names_are_evdev_canonical_names():
+    # The first spelling is canonical for an aliased code. A code newer than the
+    # host headers has no evdev name to compare with.
+    mismatched = {}
+    for code, name in CODE_NAMES.items():
+        spelling = evdev.ecodes.KEY.get(code) or evdev.ecodes.BTN.get(code)
+        if spelling is None:
+            continue
+        canonical = spelling[0] if isinstance(spelling, list | tuple) else spelling
+        if canonical != name:
+            mismatched[code] = (name, canonical)
     assert mismatched == {}
 
 

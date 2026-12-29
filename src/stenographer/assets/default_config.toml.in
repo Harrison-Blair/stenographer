@@ -18,7 +18,7 @@ echo_filter = true             # keep system audio from the speakers out of the 
 [stenographer.feedback]
 volume = 0.6
 overlay = true                 # best-effort lifecycle pill; dictation is independent
-spectrum_floor_dbfs = -45.0    # scalar manual floor; setup calibration writes 18 bands
+spectrum_floor_dbfs = -45.0    # one floor for all bands, or an array of 18
 sound_pack = "minimal-ui"      # bundled pack name or valid pack under sounds/
 
 [stenographer.refine]

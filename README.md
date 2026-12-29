@@ -48,7 +48,7 @@ curl -fsSL https://harrison-blair.github.io/stenographer/install.sh | bash
 
 The same command installs and updates. It verifies and installs the latest
 prebuilt bundle and user service. A new install leaves the service stopped and
-prints the setup step, so you can configure it and build the model. An update
+prints the next steps, so you can build the models and start the service. An update
 keeps the service state: a running service restarts on the new version, a stopped
 service stays stopped, and a disabled service stays disabled. The install needs no Python or build tools; the
 later model build needs the system `python3-venv` package. For another
@@ -88,19 +88,17 @@ python3 -m venv .venv
 scripts/install.sh --no-start
 ```
 
-## Configure and start
+## Download the models and start
 
 ```sh
-~/.local/bin/stenographer setup --quick
+~/.local/bin/stenographer model download --asr
+~/.local/bin/stenographer model download --refine  # needs Ollama
 systemctl --user start stenographer.service
 ```
 
-The wizard checks your microphone, clipboard, model, and input permissions, and
-offers the separate ASR model download. Use plain `setup` to
-review the hotkey, audio, ASR, feedback, and refine settings. Use hub Settings
-or the configuration file for the remaining settings. If room noise changes
-during spectrum calibration, keep the room quiet and retry. If overlay backend
-imports fail, reinstall using the installation method above.
+Run `stenographer doctor` to check your microphone, clipboard, model, and input
+permissions. Change settings in hub Settings or the configuration file. If
+overlay backend imports fail, reinstall using the installation method above.
 
 ## Speech model
 
@@ -212,8 +210,8 @@ Agent, General, and cancel chords may not be equal or subsets of one another.
   settings in six groups, and Checks; `●` marks an unsaved change, `ctrl+s`
   saves it with a backup, and the Vocabulary row edits the refine terms.
   Checks shows fix guidance and per-check test results, groups the system checks,
-  fixes and tests the selected check, and opens the Quick setup, Models, and
-  Defaults dialogs. See the [terminal hub guide](docs/hub.md) for all screens, controls,
+  fixes and tests the selected check, and opens the Models and Defaults
+  dialogs. See the [terminal hub guide](docs/hub.md) for all screens, controls,
   and file formats.
 - `stenographer doctor` — check capabilities and print fixes.
 - `stenographer devices` — list the PipeWire microphones (source name and description).

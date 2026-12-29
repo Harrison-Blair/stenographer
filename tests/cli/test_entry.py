@@ -37,22 +37,18 @@ def test_no_command_prints_help(capsys):
         "model",
         "doctor",
         "devices",
-        "setup",
         "sounds",
         "completion",
     ):
         assert command in out
 
 
-def test_setup_default_flag_parses_and_excludes_quick():
-    """Seen to FAIL against the parser without the flag (`--default` exited 2)."""
-    parser = build_parser()
-
-    assert parser.parse_args(["setup"]).default is False
-    assert parser.parse_args(["setup", "--default"]).default is True
+@pytest.mark.parametrize("argv", [["setup"], ["setup", "--quick"], ["setup", "--default"]])
+def test_the_removed_setup_command_exits_two(argv, capsys):
     with pytest.raises(SystemExit) as exc:
-        parser.parse_args(["setup", "--quick", "--default"])
+        build_parser().parse_args(argv)
     assert exc.value.code == 2
+    assert "invalid choice: 'setup'" in capsys.readouterr().err
 
 
 def test_sounds_command_forms_parse_and_conflicts_exit_two():
@@ -76,8 +72,6 @@ def test_sounds_command_forms_parse_and_conflicts_exit_two():
         (["run"], "run.handler", "cmd_run", {"command": "run"}),
         (["doctor"], "doctor.handler", "cmd_doctor", {"command": "doctor"}),
         (["devices"], "devices.handler", "cmd_devices", {"command": "devices"}),
-        (["setup"], "setup.handler", "cmd_setup", {"command": "setup", "quick": False}),
-        (["setup", "--quick"], "setup.handler", "cmd_setup", {"quick": True}),
         (
             ["sounds", "warm-desk"],
             "sounds.handler",
@@ -111,19 +105,6 @@ def test_commands_dispatch_parsed_arguments(argv, module, handler, expected, mon
     assert dispatch(argv) == 0
     assert len(seen) == 1
     assert {key: seen[0][key] for key in expected} == expected
-
-
-def test_setup_default_dispatches_to_the_noninteractive_writer(monkeypatch):
-    """Seen to FAIL against a handler that ignored the flag (the wizard ran)."""
-    from stenographer.cli.setup import default as default_engine
-    from stenographer.cli.setup import workflow as setup_engine
-
-    hits: list[str] = []
-    monkeypatch.setattr(default_engine, "write_default", lambda **kw: hits.append("default") or 0)
-    monkeypatch.setattr(setup_engine, "run", lambda **kw: hits.append("run") or 1)
-
-    assert dispatch(["setup", "--default"]) == 0
-    assert hits == ["default"]
 
 
 def test_main_doctor_dispatches_without_creating_the_daemon_log(monkeypatch, tmp_path):
@@ -275,7 +256,7 @@ def test_cli_module_has_no_heavy_imports():
 def test_command_surface():
     parser = build_parser()
     help_text = parser.format_help()
-    assert "{run,transcribe,model,doctor,devices,setup,sounds,completion,stats}" in help_text
+    assert "{run,transcribe,model,doctor,devices,sounds,completion,stats}" in help_text
     examples = [
         (["run"], {"command": "run"}),
         (
@@ -288,8 +269,6 @@ def test_command_surface():
         ),
         (["doctor"], {"command": "doctor"}),
         (["devices"], {"command": "devices"}),
-        (["setup", "--quick"], {"quick": True}),
-        (["setup", "--default"], {"default": True}),
         (["sounds", "--list"], {"list_packs": True}),
         (["sounds", "--preview", "pack"], {"preview": "pack"}),
         (["completion", "fish"], {"shell": "fish"}),

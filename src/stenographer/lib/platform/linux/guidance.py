@@ -2,25 +2,17 @@
 """Linux prose the core prints: uinput/input-group hints, systemd commands.
 
 Every Linux-only sentence fragment the CLI shows a user lives here rather than
-in ``cli/doctor.py``, ``cli/setup.py``, ``cli/sounds.py``, or ``config.py``.
+in ``cli/doctor.py``, ``cli/sounds.py``, or ``config.py``.
 Pure and stdlib-only: no probe, no subprocess, no device.
 """
 
 from __future__ import annotations
-
-import shlex
 
 from stenographer.lib.platform.host_guidance import HostGuidance
 
 _UNIT = "stenographer.service"
 _XCLIP_HINT = "install xclip (the compositor lacks a data-control protocol; GNOME 46 and older)"
 _WL_CLIPBOARD_HINT = "install wl-clipboard"
-
-
-def run_with_config(path: str) -> str:
-    """The POSIX shell line that runs the daemon against an explicit config path."""
-
-    return f"STENOGRAPHER_CONFIG={shlex.quote(path)} stenographer run"
 
 
 def guidance() -> HostGuidance:
@@ -53,11 +45,9 @@ def guidance() -> HostGuidance:
         service_unknown_detail="cannot query the systemd user manager",
         service_start_command=f"systemctl --user start {_UNIT}",
         service_restart_command=f"systemctl --user restart {_UNIT}",
-        service_log_command="journalctl --user -u stenographer -f",
         release_update_command=(
             "curl -fsSL https://harrison-blair.github.io/stenographer/install.sh | bash"
         ),
         source_update_command="git pull && scripts/reinstall.sh",
-        run_with_config=run_with_config,
         clipboard_read_fix_hints={"wl-copy": "install wl-clipboard (wl-paste)", "x11": _XCLIP_HINT},
     )

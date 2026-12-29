@@ -109,10 +109,8 @@ def test_a_host_with_no_authority_normalizes_to_something_with_no_name(host):
     ],
 )
 def test_normalize_host_is_idempotent(host):
-    """The setup wizard now normalizes the host it prompts for so its saved
-    value round-trips against what the config layer normalizes again on
-    load (see cli/setup); that equality holds only if normalizing an
-    already-normalized host is a no-op. Every shape this module treats
+    """The config layer normalizes a saved host again on load, so normalizing an
+    already-normalized host must be a no-op. Every shape this module treats
     specially -- a bare host, a trailing slash, an upper-case scheme, an
     IPv6 literal, a host with a path -- must settle to a fixed point on the
     first pass, not keep changing on a second."""

@@ -7,7 +7,7 @@ import pytest
 
 from stenographer.lib.config.models import Config
 from stenographer.lib.refine import ollama_refiner
-from stenographer.lib.refine.client import installed_model_names
+from stenographer.lib.refine.client import installed_models
 from stenographer.lib.refine.factory import MIN_WORDS
 from stenographer.lib.refine.ollama_refiner import OllamaRefiner
 
@@ -70,7 +70,11 @@ def transport(monkeypatch):
 @pytest.fixture
 def installed_refiner() -> OllamaRefiner:
     section = Config.defaults().refine
-    installed = installed_model_names(section.host)
+    installed = [
+        entry["name"]
+        for entry in installed_models(section.host)
+        if isinstance(entry.get("name"), str)
+    ]
     if not installed:
         pytest.skip(f"no Ollama answered at {section.host}")
     if section.model not in installed:

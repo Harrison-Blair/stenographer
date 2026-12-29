@@ -14,7 +14,3 @@ class KeyTable(Protocol):
     def code(self, name: str) -> int:
         """Key code for *name*; raises ``KeyError`` for an unknown name."""
         ...
-
-    def name(self, code: int) -> str | None:
-        """Canonical name for *code*, or ``None`` when it has no name."""
-        ...

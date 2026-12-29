@@ -112,8 +112,7 @@ remote hosts retain the usual proxy settings.
 
 If you point `host` at anything else, your transcripts are sent over the
 network to that machine. Nothing stops you — it is your configuration — but the
-config file says so, the setup wizard says so, and the daemon logs a warning at
-every start.
+config file says so, and the daemon logs a warning at every start.
 
 The [hub](hub.md#titles) uses the same host and model for session titles. When
 refine is on, it sends the transcript of each saved recording and finished file
@@ -137,9 +136,6 @@ until then, every transcript passes through unchanged (see [When it does not
 work](#when-it-does-not-work)).
 
 The default `gemma4:e2b` is about a 7.2 GB download and about 1.7 GB resident.
-
-`stenographer setup` walks you through picking a model, lists the ones Ollama
-already has, and offers to pull the one you choose.
 
 Download the model explicitly, like the ASR model:
 

@@ -200,7 +200,7 @@ async def test_conflict_keeps_external_config_and_unsaved_draft(tmp_path):
         assert app.config_editor.config.asr.idle_unload_seconds == 5
         assert app.config_editor.dirty
         assert any(
-            "changed while setup was running" in message for message in _notification_messages(app)
+            "changed since it was loaded" in message for message in _notification_messages(app)
         )
 
 

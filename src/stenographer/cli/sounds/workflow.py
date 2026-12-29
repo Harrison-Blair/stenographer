@@ -226,11 +226,7 @@ def run(
     if gate is not None:
         return gate
 
-    loaded = load_document(
-        console,
-        interrupt_message="sounds interrupted",
-        blank_line_before_interrupt=False,
-    )
+    loaded = load_document(console, interrupt_message="sounds interrupted")
     if isinstance(loaded, int):
         return loaded
     document = loaded
