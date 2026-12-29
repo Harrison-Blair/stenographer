@@ -118,12 +118,16 @@ recordings, and cancel the running file job. Press `y`, `q`, or `ctrl+c` (or cli
 confirm button) to run the actions in order and quit; press `n` or `escape` (or
 click the cancel button) to keep working. If a recording cannot save or the
 file job cannot cancel, a notice shows the error and the hub stays open. A
-cancelled file job does not leave a partial output file. If a start, stop, or
+cancelled file job does not leave a partial output file. The hub then waits for
+a save or a restart of dictation that still runs. If that fails, the hub stays
+open with the reason; quit again to close it. If a start, stop, or
 save operation is still in progress, wait for its status to finish before you
 send another quit key.
 
 If Settings has unsaved changes, the hub asks whether to save, discard, or stay
-before it leaves Settings or quits. A tab change inside Settings keeps the
+before it leaves Settings or quits. A value that you typed in a row counts as a
+change, also while its input is still open; a value that is not valid keeps you in
+Settings with the reason. A tab change inside Settings keeps the
 changes and does not ask. A successful save keeps a timestamped
 `config.toml.bak-<time>` backup and preserves comments and settings that the
 editor does not know about.
@@ -696,8 +700,18 @@ unsaved change of Settings; `escape` cancels.
 | `shift+d` | Reset the selected setting to its default. |
 | `ctrl+s` | Save changes and keep a timestamped backup. |
 
-Settings apply to new sessions and jobs. Work that is already running keeps
-its current settings.
+Settings apply to new sessions and jobs. Recordings that run and file jobs that
+you already submitted keep their settings.
+
+After a save that changes a setting of dictation, the hub restarts the dictation
+service if it is active and shows `Saved. Dictation restarted.` A restart ends a
+dictation in progress; a recording in the hub goes on. If the restart fails, a
+notice shows the reason and the saved file stays. If the service stops again
+within 2 seconds, the notice is `Dictation did not start. Open Checks.` The hub
+does not restart dictation when only the echo filter changed, when the service is
+not active, or when `STENOGRAPHER_CONFIG` is set. In the last case, restart
+dictation yourself. After you edit the file by hand, also restart the service
+yourself.
 
 ### Settings reference
 
@@ -771,8 +785,8 @@ The microphone test lists the PipeWire microphones and does not capture audio.
 The microphone check fails when `pw-record` or `pactl` is missing or no
 microphone is found. The input device check warns when `audio.input_device` is
 a number from an older version; pick the microphone again. The
-sound test plays the preview of the sound pack. The hub does not start or
-restart the system service.
+sound test plays the preview of the sound pack. Checks does not start or
+restart the system service; [a save in Settings](#settings) restarts it.
 
 Recent warnings, under `recent warnings`, show only the
 time, the level, the event token, such as `live: system_source_failed`, and a
@@ -785,7 +799,8 @@ The dialogs:
   Press `enter` on a missing model to build it. One download runs at a time; a
   notice shows when another one is running.
 - **Defaults** writes the default configuration after a confirmation and
-  keeps the current file as a timestamped backup.
+  keeps the current file as a timestamped backup. Like a save in Settings, it
+  restarts dictation if its settings changed.
 
 Returning to a saved recording refreshes its transcript; deleting that session clears
 Record.

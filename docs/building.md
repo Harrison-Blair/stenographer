@@ -285,8 +285,8 @@ to this installation, and separately removes the old menu entry only when its
 launch command points to this installation's GUI. Existing configuration,
 analytics history, models, and logs (including `desktop.log`) are preserved.
 Use hub Settings and `stenographer sounds` for configuration and
-`stenographer stats` for numeric diagnostics; restart the daemon explicitly to
-apply saved settings.
+`stenographer stats` for numeric diagnostics. A save in the hub restarts an active
+daemon; restart it explicitly after you edit the file by hand.
 
 The native CI workflow builds a relocatable development bundle for Linux x86_64.
 It runs the non-integration suite and frozen CLI checks. The artifact includes

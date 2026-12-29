@@ -76,14 +76,16 @@ stop ends after 10 minutes, and its text is pasted. The dictation chord cannot
 contain Escape, which is the cancel key.
 
 When hub Settings saves the file, it keeps comments and settings that
-Stenographer does not know about. Restart the service after saving:
+Stenographer does not know about. If the service is active and one of its settings
+changed, the hub restarts it. Restart it yourself after you edit the file by hand,
+or when `STENOGRAPHER_CONFIG` is set:
 
 ```sh
 systemctl --user restart stenographer.service
 ```
 
 The Defaults dialog of the hub Checks tab writes annotated defaults and backs up
-the previous configuration first.
+the previous configuration first. It restarts the service in the same way.
 
 ## Cancel a dictation
 
@@ -156,8 +158,8 @@ error.wav
 ```
 
 Each file must be a readable, nonempty, uncompressed PCM WAV shorter than 300
-ms. Restart the service after selecting or editing a custom pack. An incomplete
-or invalid pack is ignored as a unit.
+ms. Restart the service after editing a custom pack; a save in the hub restarts it
+after you select one. An incomplete or invalid pack is ignored as a unit.
 
 ## View or remove statistics
 
@@ -259,7 +261,8 @@ Common fixes:
 - If your previous clipboard item does not come back, install `wl-paste` from
   `wl-clipboard`; see
   [Keep your clipboard](#keep-your-clipboard).
-- If a setting change has no effect, restart the user service.
+- If a change that you made by hand in the configuration file has no effect,
+  restart the user service.
 - Sound cues and desktop error notifications are optional; missing players do
   not stop dictation.
 

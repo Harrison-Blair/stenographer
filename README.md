@@ -139,8 +139,9 @@ overlay = false
 sound_pack = "minimal-ui"
 ```
 
-CLI saves preserve comments and settings they do not know about. Restart the
-service after editing it with `systemctl --user restart stenographer.service`.
+CLI saves preserve comments and settings they do not know about. A save in the hub
+restarts dictation if it is active and its settings changed. After you edit the file
+by hand, restart it with `systemctl --user restart stenographer.service`.
 
 ## Dictate
 
@@ -193,7 +194,7 @@ The chord may not contain Escape, which is the cancel key.
   home folder, including hidden folders; search with a leading dot to find hidden audio. Folder read errors show their reason. The dialog sets Separate speakers and Refine text, and
   queues one job that shows in the list at once. Help and quit appear first in the footer. Long Settings values are cut with `…`. Settings has two tabs: one page of
   ten settings in three groups, and Checks; `●` marks an unsaved change, `ctrl+s`
-  saves it with a backup, and the Vocabulary row edits the refine terms.
+  saves it with a backup and restarts dictation if needed, and the Vocabulary row edits the refine terms.
   Checks shows fix guidance and per-check test results, groups the system checks,
   fixes and tests the selected check, and opens the Models and Defaults
   dialogs. See the [terminal hub guide](docs/hub.md) for all screens, controls,
