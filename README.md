@@ -245,10 +245,10 @@ does not stop a recording. File jobs run in the background, one at a time.
 
 A [refine](docs/refine.md) pass, on by default, cleans each transcript of ten
 or more words through one local Ollama model. It removes hesitation fillers and
-applies your spoken self-corrections. A reply is refused if its digits differ
-from your words without a spoken correction, or if it is much shorter or longer.
-The checks do not cover spelled-out numbers or meaning. Detected refinement
-failures deliver the original formatted transcript. The model
+applies your spoken self-corrections. Checks on the reply compare its length and
+its digits with your words; a nearby correction word, such as "no", allows a
+number to disappear. The checks do not cover spelled-out numbers or meaning.
+Detected refinement failures deliver the original formatted transcript. The model
 (`gemma4:e2b` by default) runs on `127.0.0.1`, so the text still never leaves your
 machine. Turn it off or point it elsewhere in `[stenographer.refine]`; a
 non-loopback host sends transcripts there over the network. The hub also sends
