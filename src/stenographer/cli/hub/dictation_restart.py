@@ -58,9 +58,10 @@ class DictationRestart:
 
     async def _run(self) -> None:
         services = self._app.services
+        # Only a later restart that succeeds clears a failure, not a save without a restart.
+        failure = None
         while self._saved is not None:
             saved, self._saved = self._saved, None
-            failure = None
             try:
                 state = await asyncio.to_thread(services.dictation_state)
                 if state in _RESTARTED_STATES:

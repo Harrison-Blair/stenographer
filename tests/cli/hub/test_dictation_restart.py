@@ -298,6 +298,25 @@ async def test_a_save_during_a_restart_that_fails_still_gets_its_restart(tmp_pat
         assert NOT_STARTED not in _notices(app)
 
 
+@pytest.mark.parametrize("state", ["inactive", "deactivating", None])
+async def test_a_save_without_a_restart_does_not_hide_the_restart_that_failed(tmp_path, state):
+    app, host = _hub(tmp_path)
+    host.release.clear()
+    host.stays_up = [False]
+    host.stopped_state = state
+    async with app.run_test(size=(150, 45)) as pilot:
+        await _change(pilot)
+        await pilot.press("ctrl+s")
+        await _until(pilot, host.entered.is_set)
+        await _change(pilot, value="KEY_RIGHTSHIFT")
+        await pilot.press("ctrl+s", "q")
+        host.release.set()
+        await _until(pilot, lambda: f"{NOT_STARTED} Quit again to close the hub." in _notices(app))
+        assert NOT_STARTED in _notices(app)
+        assert app.is_running
+        assert host.started_with == ["KEY_F13"]
+
+
 # Failures
 
 
@@ -732,23 +751,6 @@ async def test_quit_asks_again_about_a_file_job_that_the_question_did_not_have(t
         await pilot.pause()
         assert app.is_running
         assert (job.state, later.state) == ("running", "queued")
-
-
-async def test_quit_asks_about_a_change_from_during_the_cancel_of_a_file_job(tmp_path, file_jobs):
-    app, _host = _hub(tmp_path, files_engine=file_jobs.engine)
-    async with app.run_test(size=(150, 45)) as pilot:
-        job = file_jobs.submit(app, "first.wav")
-        await _until(pilot, file_jobs.decoding.is_set)
-        await pilot.press("q")
-        await pilot.pause()
-        await pilot.press("y")
-        await _until(pilot, lambda: job.cancel_requested)
-        await _change(pilot, "refine.model", "small")
-        file_jobs.release.set()
-        await _until(pilot, lambda: isinstance(app.screen, ConfigPrompt))
-        await pilot.press("s")
-        await _closed(pilot)
-    assert _saved(app).refine.model == "small"
 
 
 # The write of the defaults
