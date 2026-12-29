@@ -74,8 +74,6 @@ METRICS = frozenset(
         "cold",
         "release_timeout",
         "snapshot_ms",
-        "original_copied",
-        "original_copy_ms",
         "restore_ms",
         "restored",
         "ignored_busy_presses",

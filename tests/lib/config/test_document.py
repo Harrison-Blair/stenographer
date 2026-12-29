@@ -57,6 +57,24 @@ def test_render_preserves_comments_order_and_unknown_content(tmp_path):
     assert Config.loads(rendered) == reviewed
 
 
+def test_a_save_keeps_a_removed_copy_original_line(tmp_path):
+    content = (
+        '[stenographer.hotkey]\nbinding = "KEY_F8"\ngeneral_binding = "KEY_F9"\n'
+        "[stenographer.delivery]\ncopy_original = true # old setting\n"
+    )
+    document = _load_document(tmp_path, content)
+    assert document.config.hotkey.general_binding == "KEY_F9"
+    reviewed = replace(
+        document.config, delivery=replace(document.config.delivery, restore_clipboard=False)
+    )
+
+    document.save(reviewed)
+
+    saved = document.path.read_text(encoding="utf-8")
+    assert "copy_original = true # old setting" in saved
+    assert Config.load(document.path) == reviewed
+
+
 def test_save_keeps_the_retired_update_check_key(tmp_path):
     document = _load_document(tmp_path, "[stenographer.feedback]\nupdate_check = false\n")
     reviewed = replace(document.config, asr=replace(document.config.asr, idle_unload_seconds=5))
@@ -371,7 +389,7 @@ def test_render_round_trips_delivery_settings_through_the_preservation_layer(tmp
     defaults = Config.defaults()
     reviewed = replace(
         defaults,
-        delivery=replace(defaults.delivery, copy_original=False, restore_clipboard=False),
+        delivery=replace(defaults.delivery, restore_clipboard=False),
     )
 
     rendered = _load_document(tmp_path, PRESERVATION_FIXTURE).render(reviewed)

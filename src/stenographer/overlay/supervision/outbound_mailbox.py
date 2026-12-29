@@ -7,7 +7,6 @@ from collections import deque
 
 from stenographer.lib.contracts.loading_model import LoadingModel
 from stenographer.lib.contracts.overlay_state import OverlayState
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.overlay.protocol.command import Command
 from stenographer.overlay.protocol.messages import (
     CommandMessage,
@@ -68,11 +67,11 @@ class OutboundMailbox:
         self._next_generation += 1
         return generation
 
-    def publish(self, state: OverlayState, profile: RefineProfile | None = None) -> int:
+    def publish(self, state: OverlayState) -> int:
         with self._lock:
             if self._closed or self._disabled:
                 return self._current_state.generation
-            message = StateMessage(self._generation(), state, profile)
+            message = StateMessage(self._generation(), state)
             self._audio_pending = None
             self._spectrum_pending = None
             self._recording_generation = (
@@ -140,7 +139,7 @@ class OutboundMailbox:
             deadline = self._transient_deadline
             if deadline is None or now < deadline:
                 return None
-            return self.publish(OverlayState.HIDDEN, self._current_state.profile)
+            return self.publish(OverlayState.HIDDEN)
 
     def close(self) -> None:
         with self._lock:

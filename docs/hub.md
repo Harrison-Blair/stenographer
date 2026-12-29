@@ -630,9 +630,9 @@ page that edits `config.toml` in six groups:
 
 | Group | Settings |
 | --- | --- |
-| Keys | Agent key, General key, Cancel key, Hotkey mode |
+| Keys | Dictation key, Second dictation key, Cancel key, Hotkey mode |
 | Audio | Microphone, Volume, Sound pack, Overlay |
-| Text | Vocabulary, Copy original, Restore clipboard |
+| Text | Vocabulary, Restore clipboard |
 | Refine | Refine, Host, Model |
 | Recording | Echo filter, Meter floor dBFS |
 | System | Usage history, Idle unload |
@@ -705,14 +705,13 @@ its current settings.
 
 | Setting | Key | What it does |
 | --- | --- | --- |
-| Agent key | `hotkey.binding` | The dictation binding for agent-directed dictation and its cleanup. |
+| Dictation key | `hotkey.binding` | The binding that starts and stops a dictation. |
 | Cancel key | `hotkey.cancel_binding` | The global cancel key of dictation. Blank disables it. |
 | Hotkey mode | `hotkey.mode` | The hotkey behavior: hold, toggle, or hybrid. |
-| General key | `hotkey.general_binding` | The dictation binding for ordinary transcript cleanup. |
+| Second dictation key | `hotkey.general_binding` | A second binding for the same dictation. |
 | Volume | `feedback.volume` | The playback volume of dictation feedback sounds. `0` is silent. |
 | Overlay | `feedback.overlay` | Shows the best-effort status overlay of dictation. |
 | Sound pack | `feedback.sound_pack` | The name of the feedback sound pack. |
-| Copy original | `delivery.copy_original` | For the Agent key, and only when cleanup changed the text, copies the original transcript too. |
 | Restore clipboard | `delivery.restore_clipboard` | Restores the previous clipboard item after dictation delivers its text. |
 | Usage history | `analytics.enabled` | Stores local numeric usage history of dictation and `stenographer transcribe`, with local resource use during utterances. No audio or transcript text is stored. |
 | Microphone | `audio.input_device` | The PipeWire source name for dictation and Record; the picker lists each microphone by its description. Blank, `pipewire`, `default`, `pulse`, or a number uses the default microphone. Record's `d` key can choose another device for its next recording. |

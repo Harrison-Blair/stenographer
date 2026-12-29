@@ -45,7 +45,7 @@
       </div>
 
       <div class="stage" id="stage" data-state="hidden" data-loading="0" aria-label="The lifecycle pill you will see on screen, cycling through its states">
-      <div class="hint"><kbd>Right Ctrl</kbd> Agent · <kbd>Right Alt</kbd> General · <kbd>Escape</kbd> cancels</div>
+      <div class="hint"><kbd>Right Ctrl</kbd> or <kbd>Right Alt</kbd> dictates · <kbd>Escape</kbd> cancels</div>
         <div class="pill">
           <span class="ring"></span>
           <span class="pi" role="img" aria-label="quill"></span>
@@ -60,9 +60,9 @@
     <section class="states" id="states" aria-label="What the pill is telling you">
       <div class="st" data-for="recording"><i class="sw rec"></i><b>Recording</b><p>The pill opens under your pointer on Hyprland, or at bottom center elsewhere, while 18 bars follow your microphone.</p></div>
       <div class="st" data-for="transcribing"><i class="sw asr"></i><b>Transcribing</b><p>Underdog Bark 3.0 Pro is turning your speech into English text, on your CPU.</p></div>
-      <div class="st" data-for="refining"><i class="sw refine"></i><b>Refining</b><p>Agent rewrites jumbled requests into concise instructions; General performs ordinary transcript cleanup. The pill briefly reports Applied, Skipped, or Fallback.</p></div>
+      <div class="st" data-for="refining"><i class="sw refine"></i><b>Refining</b><p>A local model removes fillers and applies your self-corrections. The pill briefly reports Applied, Skipped, or Fallback.</p></div>
       <div class="st" data-for="delivering"><i class="sw deliver"></i><b>Delivering</b><p>Your clipboard has the text. A paste chord is landing at your cursor.</p></div>
-      <div class="st" data-for="applied"><i class="sw applied"></i><b>Applied</b><p>The selected profile was applied. Skipped and Fallback use the same brief, transcript-free result.</p></div>
+      <div class="st" data-for="applied"><i class="sw applied"></i><b>Applied</b><p>The cleanup was applied. Skipped and Fallback use the same brief, transcript-free result.</p></div>
       <div class="st" data-for="loading"><i class="sw load"></i><b>Loading</b><p>A border breathes while a model warms up, over whatever else is showing: the amber Loading colour for speech, the Refining colour for cleanup, taking turns one breath each if both load. It always finishes its breath before it changes or goes.</p></div>
       <div class="st" data-for="cancelled"><i class="sw cancel"></i><b>Cancelled</b><p>You pressed Escape. The audio and transcript are discarded; nothing is pasted.</p></div>
       <div class="st" data-for="error"><i class="sw rec"></i><b>Error</b><p>Something failed. A desktop notification tells you what and why.</p></div>
@@ -71,13 +71,13 @@
     <section id="how" class="block">
       <h2>How it works</h2>
       <ol class="pipe">
-        <li><b>Your hotkeys</b><span>Right Ctrl selects Agent; Right Alt selects General. Both can latch or be held, and Escape cancels without pasting.</span></li>
+        <li><b>Your hotkeys</b><span>Right Ctrl and Right Alt each start a dictation. Both can latch or be held, and Escape cancels without pasting.</span></li>
         <li><b>Your microphone</b><span>Captured through PipeWire, with a voice detector so an accidental press does not paste noise into your work.</span></li>
         <li><b>Local transcription</b><span>Underdog Bark 3.0 Pro by Conway Research runs on your CPU through sherpa-onnx. You build the model once on your machine, and only when you ask for it.</span></li>
         <li><b>Formatting</b><span>The pronoun i is capitalized, even when surrounded by punctuation.</span></li>
         <li><b>Hotkeys</b><span>Invalid binding errors identify the affected setting.</span></li>
-        <li><b>Local refinement</b><span>One local Ollama model serves two fixed profiles. Loopback refine requests bypass environment proxies. Agent can rephrase, reorder, group ideas, and remove repetitions. Its prompt requires every distinct detail and authorization limit to survive. Agent trusts the model: it has no semantic or length-ratio checks, so names, numbers, negations, uncertainty, or authorization may change. It retains format, empty-output, truncation, and wrapper checks. General keeps its original cleanup, length, and numeral checks. Detected failures fall back to the formatted transcript.</span></li>
-        <li><b>Your clipboard</b><span>Your transcript is copied first. The paste fires only after the copy is confirmed and you have let go of the key. When Agent changes the text and <code>stenographer.delivery.copy_original</code> is enabled, the app attempts to copy the original immediately before the rewritten text. The copy is best effort, so your clipboard history can keep both.</span></li>
+        <li><b>Local refinement</b><span>One local Ollama model cleans each transcript of ten or more words. Loopback refine requests bypass environment proxies. Checks on the reply compare its length and its digits with your words; a nearby correction word, such as “no”, allows a number to disappear. The checks do not cover spelled-out numbers or meaning. Detected failures fall back to the formatted transcript.</span></li>
+        <li><b>Your clipboard</b><span>Your transcript is copied first. The paste fires only after the copy is confirmed. It waits up to 1.5 seconds for you to let go of the keys.</span></li>
         <li><b>Your cursor</b><span>A Shift+Insert chord through <code>uinput</code> types the text where you are working. By default, when clipboard capture and restoration are available, your previous item returns about half a second later unless you copied something newer. The <code>restore_clipboard</code> setting controls this.</span></li>
       </ol>
 
@@ -125,7 +125,7 @@ scripts/install.sh --no-start</code></pre>
         <li>
           <b>Start it and dictate.</b>
           <pre><code>systemctl --user start stenographer.service</code></pre>
-          <p>Use Right Ctrl for Agent or Right Alt for General. Hold either, speak, and release—or tap to latch and tap again when you are done.</p>
+          <p>Use Right Ctrl or Right Alt. Hold either, speak, and release—or tap to latch and tap again when you are done.</p>
         </li>
       </ol>
       <p class="fine">Your configuration defaults to <code>~/.config/stenographer/config.toml</code>. Set <code>STENOGRAPHER_CONFIG</code> to choose a file, or <code>XDG_CONFIG_HOME</code> to change the default configuration directory. When you save through the CLI, your comments and any settings it does not know about are kept. Restart the service to apply your changes.</p>

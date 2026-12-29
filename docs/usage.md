@@ -59,8 +59,8 @@ lifecycle pill:
 
 ```toml
 [stenographer.hotkey]
-binding = "KEY_RIGHTCTRL"          # Agent profile
-general_binding = "KEY_RIGHTALT"  # General profile
+binding = "KEY_RIGHTCTRL"          # dictation key
+general_binding = "KEY_RIGHTALT"  # second dictation key
 mode = "toggle"              # hybrid, hold, or toggle
 cancel_binding = "KEY_ESC"  # "" disables cancellation
 
@@ -73,11 +73,11 @@ monitor under the pointer. It slides as needed to stay fully on that monitor, an
 it stays still until it hides. On X11 and other Wayland compositors, or if the
 pointer position is not available, it opens at the bottom center of the screen.
 
-Hybrid mode is the default for both profile bindings. Right Ctrl selects Agent;
-Right Alt selects General. Tap either to latch a recording, or hold it while
-speaking and release to stop. In hold mode only the held press records; in
-toggle mode press once to start and again to stop. Agent, General, and cancel
-chords cannot be equal or subsets of one another.
+Hybrid mode is the default for both dictation bindings, Right Ctrl and Right
+Alt. They start the same dictation. Tap either to latch a recording, or hold
+it while speaking and release to stop. In hold mode only the held press
+records; in toggle mode press once to start and again to stop. The two dictation
+chords and the cancel chord cannot be equal or subsets of one another.
 
 When hub Settings saves the file, it keeps comments and settings that
 Stenographer does not know about. Restart the service after saving:
@@ -95,8 +95,6 @@ Press Escape while recording or while the result is being delivered. The audio
 and transcript are discarded, and nothing is pasted. The focused application
 still receives the Escape keypress. If cancellation happens during ASR decode,
 the run finishes at the next decode boundary, but the result is still discarded.
-If Agent's unrefined transcript is being copied when you cancel, the rewrite is
-not copied, and your previous clipboard item comes back.
 
 The formatter capitalizes the pronoun `i`, including when surrounded by punctuation.
 
@@ -116,14 +114,8 @@ is dropped. If delivery stops before the paste, the saved item comes back
 without the wait. The primary selection keeps the transcript. The saved item is held in memory only
 until it is restored, and it is never logged.
 
-When Agent changes the text and `copy_original` is enabled, the app attempts
-to copy the original immediately before the rewritten text. This copy is best
-effort. A clipboard history manager can therefore list the original, then the
-rewrite, and then your previous item again. General never copies the original.
-
 ```toml
 [stenographer.delivery]
-copy_original = true      # Agent only
 restore_clipboard = true
 ```
 

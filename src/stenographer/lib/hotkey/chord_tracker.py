@@ -163,7 +163,7 @@ class ChordTracker:
         self._cancel_active = False
 
     def _update_bindings(self, active: dict[str, bool]) -> None:
-        """Dispatch all profile chords through one selected-session state."""
+        """Dispatch all binding chords through one selected-session state."""
 
         with self._lock:
             if self._stop_event.is_set():
