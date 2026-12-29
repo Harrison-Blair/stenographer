@@ -231,7 +231,7 @@ def refined_text(payload: str | bytes, original: str) -> str:
 
 
 def restore_trailing_space(original: str, refined: str) -> str:
-    """Keep the formatter's dictation spacing across the refine stage.
+    """Keep the dictation trailing space across the refine stage.
 
     ``transcript_text`` appends the trailing space that stops consecutive
     pastes from running together; a model has no reason to preserve it.

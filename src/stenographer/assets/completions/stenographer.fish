@@ -54,8 +54,6 @@ for command in run transcribe model doctor devices sounds stats completion
         -d 'Show help'
 end
 
-complete -c stenographer -n '__stenographer_command_is transcribe' -f -l raw \
-    -d 'Emit the unformatted transcript'
 complete -c stenographer -n '__stenographer_command_is transcribe' -f -l refine \
     -d 'Clean the transcript through a local Ollama model'
 complete -c stenographer -n __stenographer_transcribe_file_needed -F

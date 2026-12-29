@@ -222,7 +222,7 @@ def test_only_the_last_request_out_reissues_the_unload(transport):
 
 def test_a_cancelled_utterance_sends_nothing_at_all_not_even_the_probe(transport):
     """Cancellation before the stage does anything costs the user nothing at
-    all: no probe, no load, no reply, and the formatted transcript back.
+    all: no probe, no load, no reply, and the transcript back.
     Asserted on the whole journal rather than on ``residency``, which hides the
     probe — the earlier form could not see a stage that was told to stop and
     went on to ask ``/api/ps`` anyway."""

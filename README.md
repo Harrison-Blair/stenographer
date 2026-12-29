@@ -161,8 +161,6 @@ Otherwise the transcript is pasted at your cursor. By default, when clipboard
 capture and restoration are available, your previous item is restored about
 half a second later unless you copied something newer. Configure this with
 `restore_clipboard`. See [Keep your clipboard](docs/usage.md#keep-your-clipboard).
-The formatter capitalizes the pronoun `i`, including when surrounded by punctuation.
-
 Set `binding` to any `KEY_*` chord to rebind it. Binding errors identify the setting that contains the invalid chord.
 The dictation chord and the cancel chord may not be equal or subsets of one
 another.
@@ -209,7 +207,7 @@ another.
 - `stenographer devices` — list the PipeWire microphones (source name and description).
 - `stenographer sounds [PACK]` — list, preview, or select sound feedback.
 - `stenographer stats` — view, export, or delete local numeric statistics; the summary defaults to hotkey dictations (`--source all` includes file transcriptions).
-- `stenographer transcribe FILE [--raw] [--refine]` — transcribe an audio file; `--raw` skips refinement even when `--refine` is supplied. WAV, FLAC, OGG, and MP3 files decode directly; M4A and AAC files need the system `ffmpeg` executable, as in the hub's file import.
+- `stenographer transcribe FILE [--refine]` — transcribe an audio file; `--refine` cleans the text as dictation does. WAV, FLAC, OGG, and MP3 files decode directly; M4A and AAC files need the system `ffmpeg` executable, as in the hub's file import.
 - `stenographer model download [--asr] [--refine]` — fetch selected models explicitly; flags combine.
   The voice-activity and speaker models ship with the app and need no download.
 - `stenographer run` — run the daemon in the foreground.
@@ -248,7 +246,7 @@ or more words through one local Ollama model. It removes hesitation fillers and
 applies your spoken self-corrections. Checks on the reply compare its length and
 its digits with your words; a nearby correction word, such as "no", allows a
 number to disappear. The checks do not cover spelled-out numbers or meaning.
-Detected refinement failures deliver the original formatted transcript. The model
+Detected refinement failures deliver the original transcript. The model
 (`gemma4:e2b` by default) runs on `127.0.0.1`, so the text still never leaves your
 machine. Turn it off or point it elsewhere in `[stenographer.refine]`; a
 non-loopback host sends transcripts there over the network. The hub also sends
