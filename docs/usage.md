@@ -239,6 +239,11 @@ refine is on, it asks the refine model for a title of each recording that it
 saves and each file job that finishes, and `g` in the Library asks for one
 session. See [titles](hub.md#titles).
 
+Each time the hub of a release build, or of a source build with a release
+tag in its history, opens, it also asks GitHub for the newest release tag. The
+request carries no text, audio, or settings, and it downloads nothing. See [new
+releases](hub.md#new-releases). The dictation daemon never makes this request.
+
 It cleans filler words and self-corrections out of each transcript through a
 local Ollama model. The default is `gemma4:e2b`, about a 7.2 GB download;
 Model reasoning is always disabled. See

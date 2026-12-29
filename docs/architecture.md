@@ -32,6 +32,7 @@ their existing paths in `assets/`.
   telemetry, and exactly-once utterance completion. The CLI injects a status sink.
 - `analytics/`, `diagnostics/`, and `logging/`: numeric history, core
   capability checks and collection, and private logging.
+- `updates/`: the release check that the hub runs at each start.
 - `platform/`: host service contracts and the lazy Linux provider, including
   speaker separation in a helper process.
 

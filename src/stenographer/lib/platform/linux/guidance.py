@@ -45,5 +45,9 @@ def guidance() -> HostGuidance:
         service_unknown_detail="cannot query the systemd user manager",
         service_start_command=f"systemctl --user start {_UNIT}",
         service_restart_command=f"systemctl --user restart {_UNIT}",
+        release_update_command=(
+            "curl -fsSL https://harrison-blair.github.io/stenographer/install.sh | bash"
+        ),
+        source_update_command="git pull && scripts/reinstall.sh",
         clipboard_read_fix_hints={"wl-copy": "install wl-clipboard (wl-paste)", "x11": _XCLIP_HINT},
     )

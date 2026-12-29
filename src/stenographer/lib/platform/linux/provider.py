@@ -158,6 +158,11 @@ class LinuxPlatform(DiagnosticsHostMixin):
 
         return SubprocessCommandRunner()
 
+    def redirect_target(self, url: str) -> str:
+        from stenographer.lib.platform.linux.redirect import redirect_target
+
+        return redirect_target(url)
+
     # --- process / lifecycle ---
     def asr_transport(self) -> AsrTransport:
         from stenographer.lib.platform.multiprocessing_asr_transport import (

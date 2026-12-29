@@ -88,6 +88,8 @@ _GUIDANCE = HostGuidance(
     service_unknown_detail="cannot query the systemd user manager",
     service_start_command="systemctl --user start stenographer.service",
     service_restart_command="systemctl --user restart stenographer.service",
+    release_update_command="curl install | bash",
+    source_update_command="git pull",
 )
 _OVERLAY_GUIDANCE = OverlayGuidance(
     overlay_backend_labels={"layer-shell": "layer-shell", "xwayland": "XWayland fallback"},
@@ -126,6 +128,8 @@ _OTHER_GUIDANCE = HostGuidance(
     service_unknown_detail="the agent manager did not answer",
     service_start_command="agentctl start",
     service_restart_command="agentctl restart",
+    release_update_command="agentctl update",
+    source_update_command="agentctl rebuild",
 )
 _OTHER_OVERLAY_GUIDANCE = OverlayGuidance(
     overlay_backend_labels={},

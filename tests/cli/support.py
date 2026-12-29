@@ -19,6 +19,8 @@ GUIDANCE = HostGuidance(
     service_unknown_detail="cannot query the agent manager",
     service_start_command="steno-agent start",
     service_restart_command="steno-agent restart",
+    release_update_command="steno-agent update",
+    source_update_command="steno-agent rebuild",
 )
 
 
