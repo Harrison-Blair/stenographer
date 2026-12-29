@@ -50,12 +50,12 @@ async def test_settings_page_shows_values_and_rows_move(tmp_path):
         focused = _focused(app)
         assert app.settings_screen.tab == "settings"
         assert focused.label == "Dictation key"
-        assert focused.control.plain == "KEY_RIGHTCTRL"
+        assert focused.control.plain == "KEY_RIGHTALT"
         assert app.screen.query_one("#tab-settings").label.plain.startswith("▶")
 
         await pilot.press("down")
-        assert app.config_editor.selected_key == "hotkey.general_binding"
-        assert _focused(app).label == "Second dictation key"
+        assert app.config_editor.selected_key == "hotkey.cancel_binding"
+        assert _focused(app).label == "Cancel key"
         await pilot.press("up", "up")
         assert app.config_editor.selected_key == "asr.idle_unload_seconds"
 

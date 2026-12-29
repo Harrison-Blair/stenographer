@@ -23,8 +23,8 @@ instructions.
 > [!NOTE]
 > This `README.md` was generated with AI, but reviewed for accuracy by a human
 
-Default hotkeys: Right Ctrl and Right Alt each start a dictation with the same
-cleanup. Press either key to start, speak, and press it again to stop. Press
+Default hotkey: Right Alt starts a dictation. Press it to start, speak, and
+press it again to stop. Press
 Escape at any point during an utterance to cancel it; nothing is transcribed or pasted.
 
 
@@ -132,8 +132,7 @@ default configuration directory. For example:
 
 ```toml
 [stenographer.hotkey]
-binding = "KEY_RIGHTCTRL"          # dictation key
-general_binding = "KEY_RIGHTALT"  # second dictation key
+binding = "KEY_RIGHTALT"          # dictation key
 cancel_binding = "KEY_ESC"  # "" disables cancellation
 
 [stenographer.feedback]
@@ -149,9 +148,9 @@ service after editing it with `systemctl --user restart stenographer.service`.
 
 ## Dictate
 
-Right Ctrl and Right Alt start the same dictation:
+Right Alt is the dictation key:
 
-- Press one to start, speak, and press it again to stop. Releasing the key does
+- Press it to start, speak, and press it again to stop. Releasing the key does
   nothing.
 - A recording that you do not stop ends after 10 minutes, and its text is
   pasted.
@@ -162,9 +161,9 @@ Otherwise the transcript is pasted at your cursor. By default, when clipboard
 capture and restoration are available, your previous item is restored about
 half a second later unless you copied something newer. Configure this with
 `restore_clipboard`. See [Keep your clipboard](docs/usage.md#keep-your-clipboard).
-Set `binding` or `general_binding` to any `KEY_*` chord to rebind it. Binding errors identify the setting that contains the invalid chord.
-The two dictation chords and the cancel chord may not be equal or subsets of
-one another.
+Set `binding` to any `KEY_*` chord to rebind it. Binding errors identify the setting that contains the invalid chord.
+The dictation chord and the cancel chord may not be equal or subsets of one
+another.
 
 ## Common commands
 

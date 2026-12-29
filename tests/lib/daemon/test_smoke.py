@@ -9,7 +9,7 @@ window. It cannot be asserted programmatically.
     1. Ensure the model is cached (`stenographer model download`) and you are
        in the `input` group with write access to /dev/uinput.
     2. On THREE consecutive cold service starts, focus a text field, press
-       KEY_RIGHTCTRL, and say "Opening words must remain in this transcription"
+       KEY_RIGHTALT, and say "Opening words must remain in this transcription"
        immediately when the start cue sounds. Press the key again; each pasted
        result must retain at least "Opening words must remain".
     3. Repeat the cold-start check once with feedback.mute=true.
@@ -40,7 +40,7 @@ window. It cannot be asserted programmatically.
        repeat after idle unload and confirm it returns. Model loading itself must
        make no sound. Disable or kill the overlay and confirm recording,
        transcription, and delivery still succeed.
-    9. Press KEY_RIGHTCTRL once and release it. Confirm the pill animates and
+    9. Press KEY_RIGHTALT once and release it. Confirm the pill animates and
        the mic records with the key released. Speak, press again, and confirm
        the paste. Then press and hold the key, speak, and release: the
        recording must continue until the next press. Start another recording

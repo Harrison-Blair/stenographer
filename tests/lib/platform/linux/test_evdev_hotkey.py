@@ -70,8 +70,8 @@ def _listener():
     edges: list[str] = []
     listener = EvdevHotkeyListener(
         lock=threading.RLock(),
-        bindings={"default": frozenset({_CHORD_KEY})},
-        on_binding_start=lambda _name: edges.append("start"),
+        binding=frozenset({_CHORD_KEY}),
+        on_binding_start=lambda: edges.append("start"),
     )
     return listener, edges
 
@@ -155,8 +155,8 @@ def test_detected_device_that_cannot_be_opened_backs_off_instead_of_spinning(mon
     scanned = _first_scan(monkeypatch)
     listener = EvdevHotkeyListener(
         lock=threading.RLock(),
-        bindings={"default": parse_binding("KEY_RIGHTALT", EvdevKeyTable())},
-        on_binding_start=lambda _name: None,
+        binding=parse_binding("KEY_RIGHTALT", EvdevKeyTable()),
+        on_binding_start=lambda: None,
     )
     listener.start()
     try:
@@ -429,7 +429,7 @@ def test_stop_closes_every_device_and_joins_every_reader():
     assert listener._held == set()
     assert listener._readers == []
     # The edge state is forgotten, so the next press is a rising edge again.
-    assert listener._selected_binding is None
+    assert listener._binding_active is False
     assert edges == ["start"]
 
 

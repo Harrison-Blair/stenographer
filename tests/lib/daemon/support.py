@@ -321,14 +321,14 @@ class _Listener:
         self,
         *,
         lock,
-        bindings=None,
+        binding=None,
         on_binding_start=None,
         cancel=frozenset(),
         on_cancel=None,
     ) -> None:
         self.cancel = cancel
         self.lock = lock
-        self.bindings = bindings
+        self.binding = binding
         self.on_binding_start = on_binding_start
         self.on_cancel = on_cancel
         self.started = threading.Event()

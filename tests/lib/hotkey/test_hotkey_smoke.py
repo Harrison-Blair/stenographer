@@ -54,8 +54,8 @@ def test_uinput_loopback_drives_one_start_per_press(monkeypatch):
     starts: list[int] = []
     listener = EvdevHotkeyListener(
         lock=threading.RLock(),
-        bindings={"default": parse_binding("KEY_RIGHTALT", EvdevKeyTable())},
-        on_binding_start=lambda _name: starts.append(1),
+        binding=parse_binding("KEY_RIGHTALT", EvdevKeyTable()),
+        on_binding_start=lambda: starts.append(1),
     )
     listener.start()
     try:
@@ -90,13 +90,13 @@ def test_destroying_held_uinput_releases_guard(monkeypatch):
     starts: list[int] = []
     started = threading.Event()
 
-    def on_start(_name: str) -> None:
+    def on_start() -> None:
         starts.append(1)
         started.set()
 
     listener = EvdevHotkeyListener(
         lock=threading.RLock(),
-        bindings={"default": parse_binding("KEY_RIGHTALT", EvdevKeyTable())},
+        binding=parse_binding("KEY_RIGHTALT", EvdevKeyTable()),
         on_binding_start=on_start,
     )
     listener.start()

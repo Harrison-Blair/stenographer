@@ -86,14 +86,14 @@ class EvdevHotkeyListener(ChordTracker):
         self,
         *,
         lock: threading.RLock,
-        bindings: dict[str, frozenset[int]],
-        on_binding_start: Callable[[str], None],
+        binding: frozenset[int],
+        on_binding_start: Callable[[], None],
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(
             lock=lock,
-            bindings=bindings,
+            binding=binding,
             on_binding_start=on_binding_start,
             cancel=cancel,
             on_cancel=on_cancel,
@@ -260,12 +260,10 @@ class EvdevHotkeyListener(ChordTracker):
                 self._held_by_device.pop(id(device), None)
                 self._devices = [opened for opened in self._devices if opened is not device]
                 self._rebuild_held()
-                active_bindings = {
-                    name: chord_active(self._held, chord) for name, chord in self._bindings.items()
-                }
+                binding_active = chord_active(self._held, self._binding)
                 cancel_active = chord_active(self._held, self._cancel)
                 self._cancel_active = cancel_active
             with contextlib.suppress(OSError):
                 device.close()
             if not self._stop_event.is_set():
-                self._update_bindings(active_bindings)
+                self._update_binding(binding_active)

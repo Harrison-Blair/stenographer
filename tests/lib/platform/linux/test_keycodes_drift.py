@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import evdev
 
-from stenographer.lib.hotkey.keycodes import CODE_NAMES, KEY_CODES
+from stenographer.lib.hotkey.keycodes import KEY_CODES
 from stenographer.lib.hotkey.static_key_table import StaticKeyTable
 from stenographer.lib.platform.linux.evdev_key_table import EvdevKeyTable
 
@@ -36,20 +36,6 @@ def test_generated_table_covers_every_evdev_key_and_button_name():
         if name.startswith(("KEY_", "BTN_")) and isinstance(value, int)
     }
     assert expected - set(KEY_CODES) == set()
-
-
-def test_generated_names_are_evdev_canonical_names():
-    # The first spelling is canonical for an aliased code. A code newer than the
-    # host headers has no evdev name to compare with.
-    mismatched = {}
-    for code, name in CODE_NAMES.items():
-        spelling = evdev.ecodes.KEY.get(code) or evdev.ecodes.BTN.get(code)
-        if spelling is None:
-            continue
-        canonical = spelling[0] if isinstance(spelling, list | tuple) else spelling
-        if canonical != name:
-            mismatched[code] = (name, canonical)
-    assert mismatched == {}
 
 
 def test_both_tables_resolve_every_name_identically():

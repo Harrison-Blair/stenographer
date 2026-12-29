@@ -58,7 +58,7 @@ def test_build_wires_collaborators_lazily():
         daemon.stop()
 
 
-@pytest.mark.parametrize("field", ["binding", "general_binding", "cancel_binding"])
+@pytest.mark.parametrize("field", ["binding", "cancel_binding"])
 def test_build_identifies_invalid_binding_setting(field):
     from stenographer.lib.hotkey.errors import BindingError
 
@@ -68,19 +68,34 @@ def test_build_identifies_invalid_binding_setting(field):
         Daemon.build(cfg, clipboard_backend="wl-copy", platform=_Platform())
 
 
-def test_a_busy_press_of_the_other_binding_holds_the_paste_until_released():
-    # Defaults: binding = Right Ctrl, general_binding = Right Alt. After a stop the
-    # pipeline is busy; holding Right Alt then is refused by the daemon, and a
-    # paste now would send Alt+Ctrl+V. The daemon's own deliverer must wait on
-    # the real tracker it was wired to. Busy stands in for transcription so
-    # nothing records.
+def test_only_right_alt_starts_a_recording_by_default():
     platform = _TrackerPlatform()
     daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
     try:
         tracker = platform.listener
-        (second_key,) = tracker._bindings["general_binding"]
+        right_ctrl, right_alt = 97, 100
+        tracker._key_event(1, right_ctrl, 1)
+        tracker._key_event(1, right_ctrl, 0)
+        assert daemon._recording is False
+
+        tracker._key_event(1, right_alt, 1)
+        assert daemon._recording is True
+    finally:
+        daemon.stop()
+
+
+def test_a_busy_press_of_the_dictation_key_holds_the_paste_until_released():
+    # After a stop the pipeline is busy; holding Right Alt then is refused by the
+    # daemon, and a paste now would send Alt+Ctrl+V. The daemon's own deliverer
+    # must wait on the real tracker it was wired to. Busy stands in for
+    # transcription so nothing records.
+    platform = _TrackerPlatform()
+    daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
+    try:
+        tracker = platform.listener
+        (key,) = tracker._binding
         daemon._busy = True
-        tracker._key_event(1, second_key, 1)
+        tracker._key_event(1, key, 1)
         assert daemon._recording is False
 
         delivery = threading.Thread(target=daemon._deliverer.deliver, args=("x",))
@@ -89,7 +104,7 @@ def test_a_busy_press_of_the_other_binding_holds_the_paste_until_released():
         assert delivery.is_alive()
         assert platform.injector.chords == 0
 
-        tracker._key_event(1, second_key, 0)
+        tracker._key_event(1, key, 0)
         delivery.join(timeout=1.0)
         assert not delivery.is_alive()
         assert platform.injector.chords == 1
@@ -277,7 +292,7 @@ def test_one_press_starts_release_does_nothing_and_the_next_press_stops():
     daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
     try:
         tracker = platform.listener
-        (key,) = tracker._bindings["binding"]
+        (key,) = tracker._binding
         tracker._key_event(1, key, 1)
         assert daemon._recording is True
         daemon._record.started_at -= 5.0  # a long hold
@@ -294,14 +309,13 @@ def test_one_press_starts_release_does_nothing_and_the_next_press_stops():
         daemon.stop()
 
 
-@pytest.mark.parametrize("binding", ["binding", "general_binding"])
-def test_every_start_arms_the_timer_that_ends_the_recording(monkeypatch, daemon_logs, binding):
+def test_every_start_arms_the_timer_that_ends_the_recording(monkeypatch, daemon_logs):
     monkeypatch.setattr("stenographer.lib.daemon.daemon.MAX_RECORDING_SECONDS", 0.05)
     platform = _TrackerPlatform()
     daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
     try:
         tracker = platform.listener
-        (key,) = tracker._bindings[binding]
+        (key,) = tracker._binding
         tracker._key_event(1, key, 1)  # the key stays down
         deadline = time.monotonic() + 5
         while daemon._recording:
@@ -1077,8 +1091,8 @@ def test_a_press_and_release_during_a_failed_captures_end_start_nothing(daemon_l
     daemon._recorder = Recorder(capture_factory=lambda: capture, device=None, max_seconds=60)
     tracker = ChordTracker(
         lock=threading.RLock(),
-        bindings={"binding": frozenset({1})},
-        on_binding_start=lambda _name: daemon.on_key_down(),
+        binding=frozenset({1}),
+        on_binding_start=daemon.on_key_down,
     )
     tracker._held_by_device[1] = set()
     try:

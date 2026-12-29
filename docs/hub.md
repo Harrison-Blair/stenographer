@@ -630,7 +630,7 @@ page that edits `config.toml` in six groups:
 
 | Group | Settings |
 | --- | --- |
-| Keys | Dictation key, Second dictation key, Cancel key |
+| Keys | Dictation key, Cancel key |
 | Audio | Microphone, Volume, Sound pack, Overlay |
 | Text | Vocabulary, Restore clipboard |
 | Refine | Refine, Host, Model |
@@ -707,7 +707,6 @@ its current settings.
 | --- | --- | --- |
 | Dictation key | `hotkey.binding` | The binding that starts and stops a dictation. |
 | Cancel key | `hotkey.cancel_binding` | The global cancel key of dictation. Blank disables it. |
-| Second dictation key | `hotkey.general_binding` | A second binding for the same dictation. |
 | Volume | `feedback.volume` | The playback volume of dictation feedback sounds. `0` is silent. |
 | Overlay | `feedback.overlay` | Shows the best-effort status overlay of dictation. |
 | Sound pack | `feedback.sound_pack` | The name of the feedback sound pack. |

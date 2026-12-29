@@ -576,7 +576,7 @@ async def test_settings_rows_show_no_description_and_values_use_the_free_width(t
         row = _fields(app)[0]
         text = _screen_text(app)
         key_row = next(line for line in text.splitlines() if "Dictation key" in line)
-        assert key_row.split("│")[1].split() == ["▶", "Dictation", "key", "KEY_RIGHTCTRL"]
+        assert key_row.split("│")[1].split() == ["▶", "Dictation", "key", "KEY_RIGHTALT"]
         for sentence in ("Dictation binding", "Playback volume", "applies to new sessions"):
             assert sentence not in text
 

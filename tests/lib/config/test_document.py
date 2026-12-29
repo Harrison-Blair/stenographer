@@ -57,13 +57,12 @@ def test_render_preserves_comments_order_and_unknown_content(tmp_path):
     assert Config.loads(rendered) == reviewed
 
 
-def test_a_save_keeps_a_removed_copy_original_line(tmp_path):
+def test_a_save_keeps_removed_setting_lines(tmp_path):
     content = (
         '[stenographer.hotkey]\nbinding = "KEY_F8"\ngeneral_binding = "KEY_F9"\n'
         "[stenographer.delivery]\ncopy_original = true # old setting\n"
     )
     document = _load_document(tmp_path, content)
-    assert document.config.hotkey.general_binding == "KEY_F9"
     reviewed = replace(
         document.config, delivery=replace(document.config.delivery, restore_clipboard=False)
     )
@@ -72,6 +71,7 @@ def test_a_save_keeps_a_removed_copy_original_line(tmp_path):
 
     saved = document.path.read_text(encoding="utf-8")
     assert "copy_original = true # old setting" in saved
+    assert 'general_binding = "KEY_F9"' in saved
     assert Config.load(document.path) == reviewed
 
 
@@ -90,11 +90,11 @@ def test_render_materializes_every_known_key(tmp_path):
     rendered = _load_document(tmp_path, "").render(Config.defaults())
     root = tomlkit.parse(rendered)["stenographer"]
 
-    assert list(root["hotkey"]) == ["binding", "cancel_binding", "general_binding"]
+    assert list(root["hotkey"]) == ["binding", "cancel_binding"]
     assert list(root["audio"]) == ["input_device"]
     assert list(root["asr"]) == ["idle_unload_seconds"]
     assert list(root["feedback"]) == ["volume", "overlay", "spectrum_floor_dbfs", "sound_pack"]
-    assert sum(len(root[name]) for name in ("hotkey", "audio", "asr", "feedback")) == 9
+    assert sum(len(root[name]) for name in ("hotkey", "audio", "asr", "feedback")) == 8
 
 
 def test_render_encodes_optional_strings_as_empty_strings(tmp_path):
