@@ -363,14 +363,14 @@ class Daemon:
         """Load the refine model off the hot path, unless a load still runs.
 
         A daemon thread that is never joined on the dictation path: a cold or
-        missing Ollama must not hold up a recording, and the refiner logs its
-        own failure and then simply falls open on every utterance.
+        missing Ollama must not hold up a recording. The refiner logs its own
+        failure, and the utterance's own refine then tries the load again.
         """
         running = self._refine_warmup_thread
         if running is not None and running.is_alive():
             return
         thread = self._start_daemon_thread(
-            self._refiner.warm,
+            partial(self._refiner.warm, cancelled=self._stop_event.is_set),
             (),
             "stenographer-refine-warmup",
             lambda exc: log_failure(
@@ -478,7 +478,7 @@ class Daemon:
     def _on_refine_load_due(self, generation: int) -> None:
         """Timer thread: load the cleanup model for a recording that still runs."""
         with self._lock:
-            if self._stop_event.is_set() or not timer_applies(
+            if self._cancel_pending() or not timer_applies(
                 generation, self._utterance_id, self._recording
             ):
                 return

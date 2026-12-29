@@ -111,8 +111,10 @@ class OllamaRefiner:
 
         return count_words(text) >= self._min_words
 
-    def warm(self) -> bool:
+    def warm(self, *, cancelled: Callable[[], bool] = never_cancelled) -> bool:
         """Load the model ahead of the reply, unless it is resident. Never raises.
+
+        *cancelled* is asked between the residency check and the load.
 
         Declines outright once :meth:`unload` has run: a warm-up that started
         after the shutdown gate closed would page the model straight back in.
@@ -121,7 +123,7 @@ class OllamaRefiner:
         if not self._claim():
             return False
         try:
-            self._ensure_loaded(never_cancelled)
+            self._ensure_loaded(cancelled)
         except RefineCancelledError:
             return False
         except Exception as exc:

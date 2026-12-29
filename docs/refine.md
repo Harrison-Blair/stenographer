@@ -173,9 +173,10 @@ colour (see [Residency](#residency)).
 Escape still cancels the whole utterance. Pressing it during a refine discards
 the audio and the transcript; nothing is pasted.
 
-Cancelling frees the hotkey quickly, but refine can only stop between
-requests — it has no way to abort one already open. How long that takes
-depends on where the cancel lands:
+While you still record, Escape frees the hotkey at once; a model load that has
+already begun continues in the background. After the recording has stopped,
+refine can only stop between requests — it has no way to abort one already
+open. How long that takes depends on where the cancel lands:
 
 - Between requests: immediately, nothing is sent.
 - During the residency check: within about five seconds.
@@ -191,13 +192,15 @@ takes, not stuck for a cold load it never needed.
 ## When it does not work
 
 The stage fails open, always. On any of the following, the local
-transcript is delivered unchanged and the daemon logs one line saying why.
+transcript is delivered unchanged and the daemon logs one line saying why. A
+load that failed during the recording has its own line.
 A cancelled utterance is not one of these: nothing is pasted at all, refined
 or not, and it is recorded as its own outcome rather than a failure — see
 [What you will see](#what-you-will-see).
 
 - Ollama is not running, is unreachable, or returns an HTTP error.
-- The model is not resident and does not finish loading within two minutes.
+- The model is not resident and does not finish loading within two minutes
+  after the recording. A load that failed during the recording is tried again.
 - The reply does not arrive inside the time budget, which is
   `10 s + 0.06 s × input words`. That budget prices a reply from a model that
   is already loaded; see [Residency](#residency) for what happens when it is
@@ -236,7 +239,8 @@ start. Ollama joins this request to a load that already runs. The *Refining* pil
 stays up for the whole wait, and Escape still cancels it. Without this, a cold
 load would have spent the whole reply budget and your text would have been
 pasted unrefined every time the model had gone cold. The daemon logs one line
-with the load time whenever this happens.
+with the load time for each load request that succeeds, so a dictation that
+joins a running load has two.
 
 Both the load during the recording and a load before the reply show the
 breathing loading border in the Refining colour — but only on an

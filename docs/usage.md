@@ -35,8 +35,9 @@ model uses about 653 MiB. A model that is already installed is not built
 again. `stenographer doctor` warns when `python3 -m venv` would fail.
 
 The ASR setting is `idle_unload_seconds` in `[stenographer.asr]`; the speech
-worker uses the physical CPU cores, at most 8. A Record session uses 2 threads. Speech-model settings from earlier releases may stay in
-your config file. Stenographer ignores them and saves keep them unchanged; you
+worker uses the physical CPU cores, at most 8. A Record session uses 2 threads
+for speech recognition and 2 for speaker labels. Speech-model settings from
+earlier releases may stay in your config file. Stenographer ignores them and saves keep them unchanged; you
 can delete them by hand. The speech model keeps fillers such as "um" in every
 mode; [refine](refine.md) removes them from dictations of 10 or more words. Earlier releases had an energy gate,
 `audio.min_speech_rms`. It is ignored now, and saves keep the line. The voice

@@ -174,7 +174,7 @@ class _Refiner:
         self.warm_release = threading.Event()
         self.block_warm = False
 
-    def warm(self) -> bool:
+    def warm(self, *, cancelled=never_cancelled) -> bool:
         self.warmed += 1
         self.warm_entered.set()
         if self.block_warm:

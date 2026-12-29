@@ -209,13 +209,19 @@ def test_older_records_with_gpu_numbers_still_load_report_and_export(tmp_path):
         "gpu_memory_samples": 4,
     }
     store = Store(tmp_path / "analytics.db")
-    store.write_checkpoint(checkpoint(phase="terminal", outcome="delivered", **gpu))
+    store.write_checkpoint(checkpoint("run:old", phase="terminal", outcome="delivered", **gpu))
+    store.write_checkpoint(checkpoint("run:new", phase="terminal", outcome="delivered", words=3))
 
-    assert store.records()[0]["metrics"] == gpu
+    assert {record["id"]: record["metrics"] for record in store.records()} == {
+        "run:old": gpu,
+        "run:new": {"words": 3},
+    }
     assert store.report()["metrics"]["gpu_utilization_percent_avg"]["average"] == 16.0
-    assert json.loads(store.export_json())["records"][0]["metrics"] == gpu
-    (row,) = csv.DictReader(io.StringIO(store.export_csv()))
-    assert {name: float(row[name]) for name in gpu} == gpu
+    exported = {record["id"]: record for record in json.loads(store.export_json())["records"]}
+    assert exported["run:old"]["metrics"] == gpu
+    rows = {row["id"]: row for row in csv.DictReader(io.StringIO(store.export_csv()))}
+    assert {name: float(rows["run:old"][name]) for name in gpu} == gpu
+    assert {rows["run:new"][name] for name in gpu} == {""}
 
 
 def test_unfinished_work_requires_liveness_evidence_and_survives_reopen(tmp_path):
