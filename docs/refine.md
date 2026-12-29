@@ -219,31 +219,32 @@ cannot prove fidelity.
 
 ## Residency
 
-The daemon warms the model in the background at start, so the first refined
-utterance is not also a cold load. The model is held for as long as
-`[stenographer.asr] idle_unload_seconds`; if that is `0` — meaning the ASR
-worker never unloads — the refine model is held indefinitely too.
+The daemon does not load the model when it starts. When a dictation has
+recorded for two seconds, the daemon asks Ollama whether the model is resident
+and, if it is not, loads it in the background while you speak. The model is held
+for as long as `[stenographer.asr] idle_unload_seconds`; if that is `0` —
+meaning the ASR worker never unloads — the refine model is held indefinitely
+too.
 
 A model can still be evicted: the idle window passes, Ollama makes room for
-something else, or the server restarts. Before each utterance the stage asks
-Ollama whether the model is resident. If it is, the reply budget above starts
-at once. If it is not, the stage loads it first and waits up to two minutes for
-that to finish, and only then does the reply budget start. The *Refining* pill
+something else, or the server restarts. Before each utterance is refined, the
+stage waits for a load that still runs, then asks Ollama whether the model is
+resident. If it is, the reply budget above starts at once. If it is not — the
+dictation was shorter than two seconds, or the first load failed — the stage
+loads it and waits up to two minutes for that to finish, and only then does the
+reply budget start. The *Refining* pill
 stays up for the whole wait, and Escape still cancels it. Without this, a cold
 load would have spent the whole reply budget and your text would have been
 pasted unrefined every time the model had gone cold. The daemon logs one line
 with the load time whenever this happens.
 
-Both the background warm at daemon start and a mid-utterance cold load show
-the breathing loading border in the Refining colour — but only on an
+Both the load during the recording and a load before the reply show the
+breathing loading border in the Refining colour — but only on an
 already-visible pill; loading never makes the pill appear on its own. A
 residency check that finds the model already loaded shows nothing. If both
 the speech model and the cleanup model are loading at once, their borders
 take turns, one full breath each, and the border always finishes its current
-breath before it changes colour or disappears. The startup warm signals even
-when the model turns out to be already resident: that is intentional, and
-brief — invisible if the pill is hidden at the time, one Refining-coloured
-breath if it happens to be visible.
+breath before it changes colour or disappears.
 
 Stopping the daemon releases the model too, even on `idle_unload_seconds = 0`
 — the one setting that otherwise holds it forever. The one gap: if the

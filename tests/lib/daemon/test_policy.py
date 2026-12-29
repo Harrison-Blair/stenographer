@@ -14,8 +14,8 @@ from stenographer.lib.daemon.policy import (
     cancel_state,
     classify_pipeline,
     ignored_edge_reason,
-    max_duration_applies,
     remaining_seconds,
+    timer_applies,
     toggle_action,
 )
 
@@ -69,13 +69,13 @@ def test_toggle_action_maps_press_edges():
     assert toggle_action(recording=True, busy=False, stopping=True) == "stop"
 
 
-def test_max_duration_applies_guards_stale_generation():
+def test_timer_applies_guards_stale_generation():
     # A fired timer can be blocked on the state lock while a manual stop and an
-    # immediate restart advance the generation; the stale timer must not stop
-    # the newer recording, and a matching timer applies only while live.
-    assert max_duration_applies(3, 3, recording=True) is True
-    assert max_duration_applies(2, 3, recording=True) is False
-    assert max_duration_applies(3, 3, recording=False) is False
+    # immediate restart advance the generation; the stale timer must not act
+    # on the newer recording, and a matching timer applies only while live.
+    assert timer_applies(3, 3, recording=True) is True
+    assert timer_applies(2, 3, recording=True) is False
+    assert timer_applies(3, 3, recording=False) is False
 
 
 def test_publish_policy_always_represents_error():

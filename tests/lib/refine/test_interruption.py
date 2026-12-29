@@ -15,6 +15,7 @@ here opens a socket and nothing sleeps for a fixed duration.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 
 import pytest
@@ -58,10 +59,6 @@ class _Transport:
         self.chat_release = threading.Event()
         self.warm_entered = threading.Event()
         self.warm_release = threading.Event()
-        # One count per warm that has actually reached the stub, so a test
-        # with two warm threads can wait for *both* to be inside it rather
-        # than for the first — the flag above cannot tell them apart.
-        self.warms_entered = threading.Semaphore(0)
         self._lock = threading.Lock()
 
     def _note(self, event: str) -> None:
@@ -81,7 +78,6 @@ class _Transport:
 
     def warm_model(self, host, model, *, keep_alive, timeout=None):
         self.warm_entered.set()
-        self.warms_entered.release()
         if self.block_warm and not self.warm_release.wait(timeout=_DEADLINE):
             raise _HarnessFailure("the warm request was never released")
         self._note("warm")
@@ -111,6 +107,79 @@ def _in_thread(target) -> threading.Thread:
     thread = threading.Thread(target=target, daemon=True)
     thread.start()
     return thread
+
+
+def _signal(asked: threading.Event):
+    """A predicate that never cancels and records that it was asked."""
+
+    def cancelled() -> bool:
+        asked.set()
+        return False
+
+    return cancelled
+
+
+def test_a_refine_during_a_background_load_waits_for_it_and_is_cleaned(transport):
+    """Ollama can list a model that still loads. A ``refine`` that trusted the
+    list would start its short reply budget too early."""
+    refiner = _refiner()
+    transport.loaded = False
+    transport.block_warm = True
+    warming = _in_thread(refiner.warm)
+    assert transport.warm_entered.wait(timeout=_DEADLINE)
+    transport.loaded = True
+
+    claimed = threading.Event()
+    delivered: list[str] = []
+    refining = _in_thread(
+        lambda: delivered.append(refiner.refine(SPOKEN, cancelled=_signal(claimed)))
+    )
+    assert claimed.wait(timeout=_DEADLINE)
+    # The window in which a stage that does not wait sends its chat request.
+    assert not transport.chat_entered.wait(timeout=0.5)
+    transport.warm_release.set()
+    warming.join(timeout=_DEADLINE)
+    refining.join(timeout=_DEADLINE)
+
+    assert transport.residency == ["warm", "chat"], transport.residency
+    assert delivered == [CLEANED]
+    assert refiner.last_result.outcome == OUTCOME_APPLIED
+
+
+def test_unload_does_not_wait_for_a_background_load_and_the_model_is_released_after_it(transport):
+    refiner = _refiner()
+    transport.loaded = False
+    transport.block_warm = True
+    warming = _in_thread(refiner.warm)
+    assert transport.warm_entered.wait(timeout=_DEADLINE)
+
+    stopping = _in_thread(refiner.unload)
+    stopping.join(timeout=_DEADLINE / 2)
+    assert not stopping.is_alive()
+    assert transport.residency == ["unload"]
+
+    transport.warm_release.set()
+    warming.join(timeout=_DEADLINE)
+    assert not warming.is_alive()
+    assert transport.residency == ["unload", "warm", "unload"]
+
+
+def test_a_stop_during_the_check_of_a_warm_up_sends_no_load_and_no_warning(
+    transport, monkeypatch, caplog
+):
+    refiner = _refiner()
+
+    def stop_during_probe(host, model):
+        refiner.unload()
+        return False
+
+    monkeypatch.setattr(ollama_refiner, "is_model_loaded", stop_during_probe)
+
+    with caplog.at_level(logging.WARNING, logger="stenographer.lib.refine"):
+        assert refiner.warm() is False
+
+    assert "warm" not in transport.journal
+    assert caplog.messages == []
 
 
 def test_a_chat_in_flight_when_shutdown_begins_cannot_leave_the_model_resident(transport):
@@ -204,11 +273,12 @@ def test_only_the_last_request_out_reissues_the_unload(transport):
     transport.loaded = False
     transport.block_warm = True
     warming = _in_thread(refiner.warm)
-    refining = _in_thread(lambda: refiner.refine(SPOKEN))
-    # Both really inside the stub, so both really hold a claim: unloading
-    # while only one of them did would prove nothing about the other.
-    assert transport.warms_entered.acquire(timeout=_DEADLINE)
-    assert transport.warms_entered.acquire(timeout=_DEADLINE)
+    assert transport.warm_entered.wait(timeout=_DEADLINE)
+    # Asking the predicate comes after the claim, so both really hold one:
+    # unloading while only one of them did would prove nothing about the other.
+    claimed = threading.Event()
+    refining = _in_thread(lambda: refiner.refine(SPOKEN, cancelled=_signal(claimed)))
+    assert claimed.wait(timeout=_DEADLINE)
 
     refiner.unload()
     transport.warm_release.set()

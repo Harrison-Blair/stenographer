@@ -30,6 +30,7 @@ from .support import (
     _no_network_cfg,
     _Platform,
     _Recorder,
+    _Refiner,
     _run_utterance,
     _Status,
     _summary,
@@ -345,6 +346,119 @@ def test_the_max_duration_timer_counts_from_the_press(monkeypatch):
         daemon.stop()
 
 
+def test_the_service_start_loads_no_cleanup_model():
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    try:
+        daemon.request_stop()
+        daemon.run()
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 0
+
+
+def test_a_recording_that_reaches_the_load_delay_loads_the_cleanup_model_once(monkeypatch):
+    monkeypatch.setattr("stenographer.lib.daemon.daemon.REFINE_LOAD_DELAY_SECONDS", 0.05)
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    try:
+        daemon.on_key_down()
+        assert refiner.warm_entered.wait(timeout=5.0)
+        daemon.on_key_up()
+        _join_pipeline(daemon)
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 1
+
+
+def test_the_cleanup_model_load_is_due_two_seconds_into_a_recording():
+    daemon = _daemon(refiner=_Refiner())
+    try:
+        daemon.on_key_down()
+        assert daemon._refine_timer.interval == 2.0
+    finally:
+        daemon.stop()
+
+
+def test_a_recording_without_cleanup_arms_no_load():
+    daemon = _daemon()
+    try:
+        daemon.on_key_down()
+        assert daemon._refine_timer is None
+    finally:
+        daemon.stop()
+
+
+@pytest.mark.parametrize("end", ["on_key_up", "on_cancel"])
+def test_a_recording_that_ended_before_the_load_delay_loads_nothing(end):
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    try:
+        daemon.on_key_down()
+        timer = daemon._refine_timer
+        getattr(daemon, end)()
+        assert timer.finished.is_set()
+        # A handler that already waited for the lock still runs.
+        daemon._on_refine_load_due(1)
+        _join_pipeline(daemon)
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 0
+
+
+def test_a_held_load_timer_does_nothing_for_the_next_recording():
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    try:
+        _run_utterance(daemon)
+        daemon.on_key_down()
+
+        daemon._on_refine_load_due(1)
+        assert not refiner.warm_entered.wait(timeout=0.2)
+
+        daemon._on_refine_load_due(2)
+        assert refiner.warm_entered.wait(timeout=5.0)
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 1
+
+
+def test_no_cleanup_model_load_starts_once_shutdown_began():
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    try:
+        daemon.on_key_down()
+        daemon.request_stop()
+        daemon._on_refine_load_due(1)
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 0
+
+
+def test_a_load_that_still_runs_is_not_started_again_by_the_next_recording():
+    refiner = _Refiner()
+    refiner.block_warm = True
+    daemon = _daemon(refiner=refiner)
+    try:
+        daemon.on_key_down()
+        daemon._on_refine_load_due(1)
+        assert refiner.warm_entered.wait(timeout=5.0)
+        daemon.on_cancel()
+
+        daemon.on_key_down()
+        daemon._on_refine_load_due(2)
+    finally:
+        refiner.warm_release.set()
+        daemon.stop()
+
+    assert refiner.warmed == 1
+
+
 def test_stop_closes_a_recording_whose_key_was_released_as_cancelled(daemon_logs):
     # No key is held to end the recording, so shutdown owes it the one summary line.
     daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0))
@@ -451,16 +565,10 @@ def test_model_loading_activity_is_suppressed_once_shutdown_began():
         daemon.stop()
 
 
-def test_refine_loading_activity_counts_open_loads():
-    # Two concurrent openers (the refine warm thread and the pipeline thread)
-    # must not raise the pill twice or drop it before the last one is done.
+def test_refine_loading_activity_is_raised_and_lowered_around_a_load():
     daemon, status = _daemon_with_status()
     try:
         daemon._on_refine_loading()
-        daemon._on_refine_loading()
-        assert status.loading == [(LoadingModel.REFINE, True)]
-
-        daemon._on_refine_loading_finished()
         assert status.loading == [(LoadingModel.REFINE, True)]
 
         daemon._on_refine_loading_finished()
@@ -480,38 +588,6 @@ def test_refine_loading_start_is_suppressed_once_shutdown_began_but_the_finish_s
         assert status.loading == [(LoadingModel.REFINE, False)]
     finally:
         daemon.stop()
-
-
-def test_refine_loading_publish_happens_while_the_open_load_counter_is_locked():
-    # A publish issued after `_refine_load_lock` is released can interleave
-    # with a concurrent opener/closer and get reordered on the wire (an
-    # opener's True landing after a closer's False for the same edge count).
-    # Publishing while still holding the lock is what makes the edge and its
-    # announcement atomic with respect to the counter.
-    daemon, _ = _daemon_with_status()
-    seen_locked: list[bool] = []
-
-    class _LockCheckingStatus:
-        def publish(self, state):
-            return 0
-
-        def loading_activity(self, model, active):
-            seen_locked.append(daemon._refine_load_lock.locked())
-
-        def audio_block(self, samples, sample_rate, stream_epoch):
-            pass
-
-        def close(self):
-            pass
-
-    daemon._status = _LockCheckingStatus()
-    try:
-        daemon._on_refine_loading()
-        daemon._on_refine_loading_finished()
-    finally:
-        daemon.stop()
-
-    assert seen_locked == [True, True]
 
 
 def test_the_built_daemon_hands_its_refine_observers_to_the_refiner(monkeypatch):

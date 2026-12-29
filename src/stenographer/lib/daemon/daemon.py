@@ -24,8 +24,8 @@ from stenographer.lib.daemon.policy import (
     cancel_action,
     cancel_state,
     ignored_edge_reason,
-    max_duration_applies,
     remaining_seconds,
+    timer_applies,
     toggle_action,
 )
 from stenographer.lib.daemon.telemetry import UtteranceTelemetry
@@ -71,6 +71,8 @@ _STOP_BUDGET_SECONDS = 30.0
 _REFINE_WARMUP_JOIN_SECONDS = 1.0
 #: A recording ends on its own after this long.
 MAX_RECORDING_SECONDS = 600
+#: A recording that lasts this long loads the cleanup model while it records.
+REFINE_LOAD_DELAY_SECONDS = 2.0
 #: The wait after a paste before the previous clipboard item is put back.
 RESTORE_DELAY_SECONDS = 0.5
 
@@ -104,20 +106,19 @@ class Daemon:
         self._recording = False
         self._busy = False
         self._overlay_state = OverlayState.HIDDEN
-        # Also the stale-timer generation: a max-duration timer applies only to
-        # the utterance it was armed for, and each accepted start is a new one.
+        # Also the stale-timer generation: a timer applies only to the
+        # utterance it was armed for, and each accepted start is a new one.
         self._utterance_id = 0
         self._cancelled_utterance: int | None = None
         self._record: UtteranceRecord | None = None
         self._max_timer: threading.Timer | None = None
+        self._refine_timer: threading.Timer | None = None
         self._warmup_thread: threading.Thread | None = None
         self._pipeline_thread: threading.Thread | None = None
         self._listener = None
         self._deliverer: Deliverer | None = None
         self._platform: Platform | None = None
         self._telemetry = UtteranceTelemetry()
-        self._refine_load_lock = threading.Lock()
-        self._refine_loads = 0
         self._refiner = build_refiner(
             cfg.refine,
             idle_unload_seconds=cfg.asr.idle_unload_seconds,
@@ -324,27 +325,17 @@ class Daemon:
             self._publish_loading_activity(LoadingModel.ASR, False)
 
     def _on_refine_loading(self) -> None:
-        """Publish refine activity only on the open→active edge.
-
-        The refine warm thread and the pipeline thread can both hold an open
-        load at once, so only the first opener raises the pill and only the
-        last to finish lowers it.
-        """
-        with self._refine_load_lock:
-            self._refine_loads += 1
-            if self._refine_loads == 1 and not self._stop_event.is_set():
-                self._publish_loading_activity(LoadingModel.REFINE, True)
+        """Raise refine activity. The refiner never has two loads open at once."""
+        if not self._stop_event.is_set():
+            self._publish_loading_activity(LoadingModel.REFINE, True)
 
     def _on_refine_loading_finished(self) -> None:
-        """Lower refine activity once every open load has finished.
+        """Lower refine activity.
 
         Never suppressed by shutdown: a load that never reports finished would
         leave the pill on with nothing left to turn it off.
         """
-        with self._refine_load_lock:
-            self._refine_loads = max(0, self._refine_loads - 1)
-            if self._refine_loads == 0:
-                self._publish_loading_activity(LoadingModel.REFINE, False)
+        self._publish_loading_activity(LoadingModel.REFINE, False)
 
     def _warm_model(self, utterance: int) -> None:
         try:
@@ -357,13 +348,14 @@ class Daemon:
                 log_failure(log, logging.WARNING, "worker: warmup_failed", exc, safe=False)
 
     def _start_refine_warmup(self) -> None:
-        """Resident the refine model off the hot path, or not at all.
+        """Load the refine model off the hot path, unless a load still runs.
 
         A daemon thread that is never joined on the dictation path: a cold or
-        missing Ollama must not delay the first press, and the refiner logs its
+        missing Ollama must not hold up a recording, and the refiner logs its
         own failure and then simply falls open on every utterance.
         """
-        if self._refiner is None:
+        running = self._refine_warmup_thread
+        if running is not None and running.is_alive():
             return
         thread = self._start_daemon_thread(
             self._refiner.warm,
@@ -462,7 +454,7 @@ class Daemon:
     def _on_max_duration(self, generation: int) -> None:
         """Timer thread: end a recording exactly as a second press would."""
         with self._lock:
-            if not max_duration_applies(generation, self._utterance_id, self._recording):
+            if not timer_applies(generation, self._utterance_id, self._recording):
                 log.debug(fmt_event("hotkey", "max_duration_ignored", reason="stale_or_idle"))
                 return
             log.info(
@@ -470,6 +462,15 @@ class Daemon:
                 MAX_RECORDING_SECONDS,
             )
         self.on_key_up(generation=generation)
+
+    def _on_refine_load_due(self, generation: int) -> None:
+        """Timer thread: load the cleanup model for a recording that still runs."""
+        with self._lock:
+            if self._stop_event.is_set() or not timer_applies(
+                generation, self._utterance_id, self._recording
+            ):
+                return
+            self._start_refine_warmup()
 
     def _on_capture_failed(self, generation: int) -> None:
         """Capture reader thread: end utterance *generation* now; ``on_key_up`` reports it.
@@ -501,11 +502,23 @@ class Daemon:
         timer.start()
         self._max_timer = timer
 
-    def _cancel_max_timer(self) -> None:
-        timer = self._max_timer
-        if timer is not None:
-            timer.cancel()
-            self._max_timer = None
+    def _arm_refine_timer(self) -> None:
+        """Arm the cleanup model load. Called with the state lock held."""
+        if self._refiner is None:
+            return
+        timer = threading.Timer(
+            REFINE_LOAD_DELAY_SECONDS, self._on_refine_load_due, args=(self._utterance_id,)
+        )
+        timer.name = "stenographer-refine-load"
+        timer.daemon = True
+        timer.start()
+        self._refine_timer = timer
+
+    def _cancel_timers(self) -> None:
+        for timer in (self._max_timer, self._refine_timer):
+            if timer is not None:
+                timer.cancel()
+        self._max_timer = self._refine_timer = None
 
     def on_key_down(self) -> None:
         # A press never waits for a capture that ends: each dictation owns its
@@ -547,6 +560,7 @@ class Daemon:
                 return
             self._recording = True
             self._arm_max_timer(started_at)
+            self._arm_refine_timer()
             self._publish_state(OverlayState.RECORDING)
             self._cue("record_start")
             self._start_model_warmup(self._utterance_id)
@@ -637,7 +651,7 @@ class Daemon:
         self._recording = False
         if self._record is not None:
             self._record.stopped_at = time.perf_counter()
-        self._cancel_max_timer()
+        self._cancel_timers()
 
     def _secure_capture(self) -> None:
         apply_capture(self._record, self._recorder.last_capture)
@@ -685,7 +699,6 @@ class Daemon:
     def run(self) -> None:
         """Start the listener and block until stopped."""
         self._telemetry.open(self._cfg, self._platform, pids=lambda: self._worker.process_ids)
-        self._start_refine_warmup()
         self._listener.start()
         log.info("daemon: running pid=%d", os.getpid())
         self._stop_event.wait()
@@ -706,7 +719,7 @@ class Daemon:
                     self._mark_stopped()
                 else:
                     self._recording = False
-                    self._cancel_max_timer()
+                    self._cancel_timers()
             if was_recording:
                 try:
                     self._recorder.stop()

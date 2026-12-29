@@ -169,6 +169,17 @@ class _Refiner:
         self.calls: list[str] = []
         self.unloaded = 0
         self.on_refine = None
+        self.warmed = 0
+        self.warm_entered = threading.Event()
+        self.warm_release = threading.Event()
+        self.block_warm = False
+
+    def warm(self) -> bool:
+        self.warmed += 1
+        self.warm_entered.set()
+        if self.block_warm:
+            self.warm_release.wait(timeout=10.0)
+        return True
 
     def unload(self) -> None:
         self.unloaded += 1

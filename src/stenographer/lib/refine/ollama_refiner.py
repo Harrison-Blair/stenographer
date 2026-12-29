@@ -39,7 +39,7 @@ TIMEOUT_BASE_SECONDS = 10.0
 #: Marginal part: roughly the decode cost of one more spoken word.
 TIMEOUT_PER_WORD_SECONDS = 0.06
 
-#: How long one utterance may wait for a model that is not resident to load.
+#: How long one load of a model that is not resident may take.
 #: The reply budget above assumes a warm model; a cold load is paged in from
 #: disk and can take far longer than any reply, so it gets its own budget and
 #: the reply budget starts only once the model is up.
@@ -94,6 +94,9 @@ class OllamaRefiner:
         self._lock = threading.Lock()
         self._shutdown = False
         self._in_flight = 0
+        # Held across the residency check and the load. The shutdown gate never
+        # takes it, so a stop does not wait for a load.
+        self._load_lock = threading.Lock()
 
     @property
     def last_result(self) -> RefineResult | None:
@@ -112,7 +115,7 @@ class OllamaRefiner:
         return count_words(text) >= self._min_words
 
     def warm(self) -> bool:
-        """Resident the model ahead of the first utterance. Never raises.
+        """Load the model ahead of the reply, unless it is resident. Never raises.
 
         Declines outright once :meth:`unload` has run: a warm-up that started
         after the shutdown gate closed would page the model straight back in.
@@ -120,16 +123,15 @@ class OllamaRefiner:
 
         if not self._claim():
             return False
-        self._notify(self._on_model_loading, "loading")
         try:
-            warm_model(self._host, self._model, keep_alive=self._keep_alive)
+            self._ensure_loaded(never_cancelled)
+        except RefineCancelledError:
+            return False
         except Exception as exc:
             log_failure(log, logging.WARNING, "refine: warm_failed", exc, safe=True)
             return False
         finally:
-            self._notify(self._on_model_loading_finished, "finished")
             self._release()
-        log.info(fmt_event("refine", "warm", model=self._model, keep_alive=self._keep_alive))
         return True
 
     def unload(self) -> None:
@@ -331,6 +333,9 @@ class OllamaRefiner:
     def _ensure_loaded(self, cancelled: Callable[[], bool]) -> None:
         """Wait for a cold model to load before the reply budget starts.
 
+        Ollama can list a model that still loads. So one lock covers the check
+        and the load, and a second caller waits for an open load.
+
         The per-utterance reply timeout prices a reply
         from a resident model. When the model has been evicted — the ASR idle
         window passed, or Ollama made room for something else — the same chat
@@ -346,28 +351,30 @@ class OllamaRefiner:
         catching before committing to the load.
         """
 
-        if is_model_loaded(self._host, self._model):
-            return
-        self._check_stopped(cancelled)
-        self._notify(self._on_model_loading, "loading")
-        started_at = time.perf_counter()
-        try:
-            warm_model(
-                self._host,
-                self._model,
-                keep_alive=self._keep_alive,
-                timeout=COLD_LOAD_TIMEOUT_SECONDS,
+        with self._load_lock:
+            self._check_stopped(cancelled)
+            if is_model_loaded(self._host, self._model):
+                return
+            self._check_stopped(cancelled)
+            self._notify(self._on_model_loading, "loading")
+            started_at = time.perf_counter()
+            try:
+                warm_model(
+                    self._host,
+                    self._model,
+                    keep_alive=self._keep_alive,
+                    timeout=COLD_LOAD_TIMEOUT_SECONDS,
+                )
+            finally:
+                self._notify(self._on_model_loading_finished, "finished")
+            log.info(
+                fmt_event(
+                    "refine",
+                    "cold_load",
+                    model=self._model,
+                    load_ms=round((time.perf_counter() - started_at) * 1000),
+                )
             )
-        finally:
-            self._notify(self._on_model_loading_finished, "finished")
-        log.info(
-            fmt_event(
-                "refine",
-                "cold_load",
-                model=self._model,
-                load_ms=round((time.perf_counter() - started_at) * 1000),
-            )
-        )
 
     @staticmethod
     def _outcome_for(exc: Exception) -> str:
