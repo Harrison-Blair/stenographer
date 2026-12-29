@@ -84,6 +84,15 @@ def test_lost_audio_is_reported_once_30_to_60_seconds_later(size, seconds, sampl
     assert 78.0 <= corrections[0][0] <= 108.5
 
 
+def test_small_losses_of_one_source_are_corrected_together():
+    # One block of 0.032 s is lost at 20 s and one at 100 s: each is below the limit.
+    arrivals = [(index, now) for index, now in _arrivals(512, 200) if index not in (625, 3125)]
+    corrections = _corrections(512, arrivals)
+
+    assert [lost for _now, lost in corrections] == [1024]
+    assert 130.0 <= corrections[0][0] <= 160.5
+
+
 @pytest.mark.parametrize(
     "delivery",
     [
