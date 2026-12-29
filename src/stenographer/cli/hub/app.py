@@ -27,7 +27,7 @@ from stenographer.cli.hub.doctor_view import (
 from stenographer.cli.hub.engine_sampler import EngineSampler
 from stenographer.cli.hub.hub_screen import HubScreen
 from stenographer.cli.hub.library_screen import LibraryScreen
-from stenographer.cli.hub.record_screen import RecordScreen
+from stenographer.cli.hub.record_screen import RecordScreen, recording_token
 from stenographer.cli.hub.settings_screen import SettingsScreen
 from stenographer.cli.hub.setup_test import test_step as test_setup_step
 from stenographer.cli.hub.widgets.button import HubButton
@@ -260,14 +260,11 @@ class HubApp(App[None]):
     def _badges(self) -> dict:
         badges: dict = {}
         session = getattr(self.services, "session", None)
-        if self.services.recording:
-            paused = session is not None and session.paused
+        # The session exists during warm-up, before either input starts.
+        if self.services.recording and self.activity_status != RecordScreen.STARTING:
+            glyph, _, tone = recording_token(session, updating=self.activity_status is not None)
             elapsed = session.elapsed_seconds if session is not None else 0
-            badges["record"] = (
-                "Ⅱ" if paused else "●",
-                Clock.format(elapsed),
-                "warn" if paused else "danger",
-            )
+            badges["record"] = glyph, Clock.format(elapsed), tone
         count = self.library_screen.entry_count
         if count is not None:
             badges["library"] = count

@@ -176,10 +176,10 @@ def test_record_shows_a_source_whose_capture_fails_as_stopped(monkeypatch, tmp_p
 
         assert rig.session.source_states[source] == "off"
         warnings = [text for text in _record_warnings(rig.session) if f" {source} " in text]
-        assert warnings == [f"! {source} stopped"]
+        assert warnings == [f"! {source} stopped: pw-record exited unexpectedly with status 1"]
     finally:
         rig.session.stop()
-    assert _record_warnings(rig.session) == []
+    assert _record_warnings(rig.session) == warnings
 
 
 @pytest.mark.parametrize("source", ["mic", "system"])
@@ -195,7 +195,18 @@ def test_record_shows_a_source_that_fails_before_start_returns_as_stopped(
         rig.system.start = lambda on_block: on_block(SystemAudioCaptureError("pw-record exited"))
     try:
         rig.session.start()
-        assert _record_warnings(rig.session) == [f"! {source} stopped"]
+        assert _record_warnings(rig.session) == [f"! {source} stopped: pw-record exited"]
+    finally:
+        rig.session.stop()
+
+
+def test_availability_can_change_between_construction_and_start(monkeypatch, tmp_path):
+    rig = _make_session(monkeypatch, tmp_path, start=False)
+    rig.system.availability = False, "no system output"
+    try:
+        rig.session.start()
+        assert rig.recorder.running and not rig.system.running
+        assert _record_warnings(rig.session) == ["! system stopped: no system output"]
     finally:
         rig.session.stop()
 
@@ -216,7 +227,9 @@ def test_the_stopped_warning_ends_when_the_user_turns_the_source_on_again(monkey
     rig = _make_session(monkeypatch, tmp_path)
     try:
         _fail(rig, "mic")
-        assert _record_warnings(rig.session) == ["! mic stopped"]
+        assert _record_warnings(rig.session) == [
+            "! mic stopped: pw-record exited unexpectedly with status 1"
+        ]
 
         rig.session.toggle("mic")
 
@@ -272,6 +285,20 @@ def test_a_start_that_raises_shows_stopped_and_a_failed_retry_shows_it_again(mon
         rig.session.toggle("mic")  # on again: the capture starts
         assert rig.session.source_states["mic"] == "on"
         assert rig.session.failed_sources == ()
+    finally:
+        rig.session.stop()
+
+
+def test_paused_retry_keeps_the_warning_until_capture_starts(monkeypatch, tmp_path):
+    rig = _make_session(monkeypatch, tmp_path)
+    try:
+        _fail(rig, "mic")
+        rig.session.pause()
+        rig.session.toggle("mic")
+        assert rig.session.failed_sources == ("mic",)
+        rig.session.resume()
+        assert rig.session.source_states["mic"] == "on"
+        assert not rig.session.failed_sources
     finally:
         rig.session.stop()
 

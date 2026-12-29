@@ -257,7 +257,7 @@ class SessionJobs:
         mic_audio: Path | None = None,
     ) -> list[TranscriptLine]:
         """Return the session lines with each source of *found* labelled by the line
-        rule, in time order."""
+        rule. The store orders the revision across sources."""
         lines = list(detail.lines)
         for source, segments in found.items():
             own = [line for line in lines if line.source == source and line.end > line.start]
@@ -282,7 +282,7 @@ class SessionJobs:
                     chunks.close()
             owned = {id(line) for line in own}
             others = [line for line in lines if id(line) not in owned]
-            lines = sorted([*others, *relabeled], key=lambda line: line.start)
+            lines = [*others, *relabeled]
         return lines
 
     def _make_worker(self) -> Worker:

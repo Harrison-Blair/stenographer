@@ -15,7 +15,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from stenographer.lib.live.transcript_line import TranscriptLine
+from stenographer.lib.live.transcript_line import TranscriptLine, transcript_order
 from stenographer.lib.sessions.errors import (
     SessionNotFoundError,
     SessionSourceError,
@@ -155,7 +155,7 @@ class SessionStore:
         step removes each file that this call made.
         """
         directory = self._directory(session_id)
-        revised = tuple(lines)
+        revised = sorted(lines, key=transcript_order)
         with _session_lock(self.root / session_id):
             original = directory / "transcript.jsonl"
             if not original.is_file():

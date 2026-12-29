@@ -33,11 +33,14 @@ class FakeVad:
         self._flushed = list(flushed)
         self._segments: list[FakeSegment] = []
         self.accepted: list[np.ndarray] = []
+        self.received = 0
         self.did_flush = False
         self.speech = False
 
     def _release(self) -> None:
-        heard = np.concatenate(self.accepted) if self.accepted else np.empty(0, np.float32)
+        if not self._ranges or sum(self._ranges[0]) > self.received:
+            return
+        heard = np.concatenate(self.accepted)
         while self._ranges and sum(self._ranges[0]) <= heard.size:
             start, length = self._ranges.pop(0)
             self._segments.append(FakeSegment(start, heard[start : start + length].tolist()))
@@ -54,6 +57,7 @@ class FakeVad:
 
     def accept_waveform(self, samples: np.ndarray) -> None:
         self.accepted.append(samples.copy())
+        self.received += len(samples)
         self._release()
 
     def pop(self) -> None:
@@ -212,6 +216,21 @@ def test_a_block_longer_than_the_kept_audio_keeps_its_early_phrase(monkeypatch):
     assert phrase.start == pytest.approx(1.0)
     assert np.array_equal(phrase.samples, audio[16000:48000])
     assert segmenter.flush() == []
+
+
+def test_phrases_after_eviction_span_full_windows_and_the_short_final_window(monkeypatch):
+    size = 121 * 16000 + 17
+    # At 121 s the first 16,000 frames no longer fit in the retained history.
+    vad = FakeVad(active=[(16001, 1025)], flushed=[(size - 1027, 1027)])
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", FakeSherpa(vad))
+    segmenter = PhraseSegmenter("system", "unused.onnx")
+    audio = np.arange(size, dtype=np.float32)
+    [early] = segmenter.accept(audio)
+    [late] = segmenter.flush()
+    assert np.array_equal(early.samples, audio[16001:17026])
+    assert np.array_equal(late.samples, audio[-1027:])
+    assert late.start == (size - 1027) / 16000
+    assert late.end == pytest.approx(size / 16000)
 
 
 def test_phrase_segmenter_reports_the_detector_speech_state(monkeypatch):

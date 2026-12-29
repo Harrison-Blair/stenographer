@@ -13,7 +13,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from stenographer.lib.live.transcript_line import TranscriptLine
+from stenographer.lib.live.transcript_line import TranscriptLine, transcript_order
 from stenographer.lib.sessions.models import SessionDetail, SessionSummary
 from stenographer.lib.sessions.persistence import DIARIZE_KEY, SPEAKER_PASS_FAILED_KEY
 
@@ -22,7 +22,6 @@ _REVISION = re.compile(r"transcript\.r(?P<number>[2-9]|[1-9]\d+)\.jsonl\Z")
 _SOURCE_FILE = re.compile(r"source\.[A-Za-z0-9]{1,8}\Z")
 _TITLE_SOURCES = frozenset({"model", "user"})
 _AUDIO_SOURCES = ("mic", "system")
-_SOURCE_ORDER = {"mic": 0, "system": 1}
 # libsndfile gives SF_COUNT_MAX (INT64_MAX) as the frame count of a FLAC file of unknown
 # length. The recorder leaves such a file when a write fails or when it ends before it
 # closes the file.
@@ -207,7 +206,7 @@ def read_transcript(path: Path) -> tuple[tuple[TranscriptLine, ...], bool]:
     return tuple(
         sorted(
             (replace(line, label=renames.get(line.speaker_id, line.label)) for line in lines),
-            key=lambda line: (line.start, _SOURCE_ORDER.get(line.source, 2), line.end),
+            key=transcript_order,
         )
     ), interrupted
 

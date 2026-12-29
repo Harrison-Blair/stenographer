@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from stenographer.lib.live.transcript_line import TranscriptLine
+from stenographer.lib.live.transcript_line import TranscriptLine, transcript_order
 from stenographer.lib.logging.pipeline import fmt_event
 from stenographer.lib.sessions.exporter import format_timestamp
 from stenographer.lib.sessions.persistence import atomic_write_private, write_session_json
@@ -30,6 +30,7 @@ class SessionWriter:
         self.started_at = started_at
         self._lock = threading.RLock()
         self._audio: dict[str, sf.SoundFile] = {}
+        self._captured = False
         self._source_samples: dict[str, int] = {}
         self._lines: list[TranscriptLine] = []
         self._labels: dict[str, str] = {}
@@ -63,13 +64,15 @@ class SessionWriter:
         writer._write_metadata({"current_revision": "transcript.jsonl", "kind": "rec"})
         return writer
 
-    def write_audio(self, source: str, samples: np.ndarray) -> None:
+    def write_audio(self, source: str, samples: np.ndarray, *, padding: bool = False) -> None:
         with self._lock:
             if self._closed:
                 raise RuntimeError("session writer is closed")
             samples = np.asarray(samples, dtype=np.float32)
             if samples.size == 0:
                 return
+            if not padding:
+                self._captured = True
             audio = self._audio.get(source)
             if audio is None:
                 path = self.path / f"{source}.flac"
@@ -104,7 +107,7 @@ class SessionWriter:
             silence = np.zeros(min(sample_count, _SAMPLE_RATE), dtype=np.float32)
             while sample_count:
                 count = min(sample_count, len(silence))
-                self.write_audio(source, silence[:count])
+                self.write_audio(source, silence[:count], padding=True)
                 sample_count -= count
 
     def append_line(self, line: TranscriptLine) -> None:
@@ -129,13 +132,22 @@ class SessionWriter:
     def _write_metadata(self, metadata: dict) -> None:
         write_session_json(self.path, metadata)
 
-    def close(self) -> None:
+    def close(self, *, rejected: bool = False) -> None:
         with self._lock:
             if self._closed:
                 return
             for audio in self._audio.values():
                 audio.close()
             self._jsonl.close()
+            if rejected and not (self._captured or self._lines or self._labels):
+                # A failed start may have written alignment padding before capture.
+                for source in self._audio:
+                    (self.path / f"{source}.flac").unlink()
+                (self.path / "transcript.jsonl").unlink()
+                (self.path / "session.json").unlink()
+                self.path.rmdir()
+                self._closed = True
+                return
             self._write_markdown()
             self._closed = True
 
@@ -169,7 +181,7 @@ class SessionWriter:
             f"- Sources: {', '.join(sources)}",
             "",
         ]
-        for line in self._lines:
+        for line in sorted(self._lines, key=transcript_order):
             label = self._labels.get(line.speaker_id, line.label)
             lines.append(f"[{format_timestamp(line.start)}] **{label}:** {line.text}")
         content = "\n".join(lines) + "\n"

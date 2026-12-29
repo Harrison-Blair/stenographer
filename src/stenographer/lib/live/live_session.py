@@ -32,7 +32,7 @@ from stenographer.lib.live.speaker_lines import (
     relabel_lines,
     speaker_pieces,
 )
-from stenographer.lib.live.transcript_line import TranscriptLine
+from stenographer.lib.live.transcript_line import TranscriptLine, transcript_order
 from stenographer.lib.logging.pipeline import fmt_event, log_failure
 from stenographer.lib.platform import current_platform
 from stenographer.lib.platform.errors import (
@@ -61,7 +61,6 @@ _BLOCK_QUEUE_SIZE = 32
 _BLOCK_STOP_WAIT_SECONDS = 0.5
 # At stop a stream labels the audio it still holds; it holds at most a minute.
 _FINISH_SECONDS = 120.0
-_SOURCE_ORDER = {"mic": 0, "system": 1}
 _WATCH_INTERVAL_SECONDS = 1.0
 
 
@@ -106,25 +105,27 @@ class LiveSession:
         self._overflowed: list[str] = []
         self._labelling = False
         self._stop_started = False
+        self._system_issue = None
         try:
             self._system_capture = self._platform.system_audio_capture()
         except UnsupportedPlatformError as exc:
             self._system_capture = None
+            self._system_issue = str(exc)
             log_failure(log, logging.WARNING, "live: system_source_unavailable", exc, safe=True)
         self._mic_capture = self._platform.mic_capture()
         self._mic_target = capture_target(cfg.audio.input_device if device is None else device)
         self._vad_model = vad_model
         self._monotonic = monotonic if monotonic is not None else time.monotonic
         self._watch = SourceWatch()
-        # Sources that are off because their capture failed while enabled; a
-        # toggle by the user and the session stop clear the mark.
-        self._failed: set[str] = set()
+        # Keep unresolved errors for the saved Record view, even after capture stops.
+        self._capture_errors: dict[str, str] = {}
+        self._start_error: str | None = None
         self._watch_stop = threading.Event()
         self._watch_thread: threading.Thread | None = None
         self._queue: Queue[Phrase | object] = Queue()
         self._lock = threading.RLock()
         self._control_lock = threading.RLock()
-        self._enabled = {"mic": mic, "system": system and self._system_capture is not None}
+        self._enabled = {"mic": mic, "system": system}
         self._active = {"mic": False, "system": False}
         self._levels = {"mic": float("-inf"), "system": float("-inf")}
         self._speech = {"mic": False, "system": False}
@@ -148,14 +149,14 @@ class LiveSession:
         self._elapsed_before_run = 0.0
         self._run_started_at: float | None = None
         self._transcriber: threading.Thread | None = None
-        if system and self._system_capture is not None:
+        if system:
             self._check_system_availability()
 
-    def start(self) -> None:
-        """Hold the ASR model, start its queue consumer, and start enabled sources."""
+    def start(self) -> str | None:
+        """Start enabled sources. Return the reason if none could start."""
         with self._control_lock:
             if self._started:
-                return
+                return self._start_error
             self._worker.hold_model()
             self._worker.warmup()
             self._run_started_at = self._monotonic()
@@ -176,6 +177,13 @@ class LiveSession:
             for source in ("mic", "system"):
                 if self._enabled[source]:
                     self._start_source(source)
+            with self._lock:
+                if not any(self._active.values()):
+                    reasons = "; ".join(
+                        f"{s}: {error}" for s, error in self._capture_errors.items()
+                    )
+                    self._start_error = f"No input started. {reasons}"
+                return self._start_error
 
     def subscribe(self, callback: Callable[[TranscriptLine], None]) -> None:
         """Send each accepted transcript line to *callback*."""
@@ -345,7 +353,8 @@ class LiveSession:
             with self._lock:
                 enabled = not self._enabled[source]
                 self._enabled[source] = enabled
-                self._failed.discard(source)
+                if not enabled:
+                    self._capture_errors.pop(source, None)
             if not enabled:
                 self._stop_source(source)
             elif not self._paused:
@@ -411,7 +420,6 @@ class LiveSession:
                     self._pad_source(source, duration)
             with self._lock:
                 self._stopped = True
-                self._failed.clear()
             self._finish_streams()
             if self._transcriber is not None:
                 self._queue.put(_STOP)
@@ -421,8 +429,9 @@ class LiveSession:
         if self._watch_thread is not None:
             self._watch_thread.join()
         try:
-            self._writer.close()
-            self._label_overflowed_sources()
+            self._writer.close(rejected=self._start_error is not None or not self._started)
+            if self._start_error is None:
+                self._label_overflowed_sources()
         finally:
             self._worker.release_model()
             self._worker.shutdown()
@@ -477,10 +486,8 @@ class LiveSession:
                     decode=lambda samples: self._worker.transcribe(samples).text,
                 )
                 others = [line for line in lines if line.source != source]
-                lines = sorted(
-                    [*others, *relabeled],
-                    key=lambda line: (line.start, _SOURCE_ORDER.get(line.source, 2)),
-                )
+                lines = [*others, *relabeled]
+            lines.sort(key=transcript_order)
             SessionStore(self._writer.path.parent).write_revision(
                 self._writer.path.name,
                 lines,
@@ -496,31 +503,28 @@ class LiveSession:
             with self._lock:
                 self._labelling = False
 
-    def _check_system_availability(self) -> None:
-        try:
-            available, reason = self._system_capture.available()
-        except Exception as exc:
-            available, reason = False, str(exc)
+    def _check_system_availability(self, *, restart: bool = False) -> bool:
+        if self._system_capture is None:
+            available, reason = False, self._system_issue
+        else:
+            try:
+                if restart:
+                    self._system_capture.stop()
+                available, reason = self._system_capture.available()
+            except Exception as exc:
+                available, reason = False, str(exc)
         if not available:
-            self._enabled["system"] = False
+            with self._lock:
+                self._enabled["system"] = False
+                self._capture_errors["system"] = reason or "system audio unavailable"
             log.warning(fmt_event("live", "system_source_unavailable", reason=reason))
+        return available
 
     def _start_source(self, source: str) -> None:
         if self._active[source] or self._paused or self._stopped:
             return
-        if source == "system" and self._system_capture is None:
-            self._enabled[source] = False
+        if source == "system" and not self._check_system_availability(restart=True):
             return
-        if source == "system":
-            try:
-                self._system_capture.stop()
-                available, reason = self._system_capture.available()
-            except Exception as exc:
-                available, reason = False, str(exc)
-            if not available:
-                self._enabled[source] = False
-                log.warning(fmt_event("live", "system_source_unavailable", reason=reason))
-                return
         try:
             self._open_stream(source)
             self._pad_source(source, self.elapsed_seconds)
@@ -546,13 +550,15 @@ class LiveSession:
             with self._lock:
                 self._source_seen[source] = True
                 started = self._active[source]
+                if started:
+                    self._capture_errors.pop(source, None)
             if started:
                 log.info(fmt_event("live", "source_started", source=source))
         except Exception as exc:
             with self._lock:
                 self._release_held_mic(source)
                 if self._enabled[source]:
-                    self._failed.add(source)
+                    self._capture_errors[source] = str(exc)
                 self._active[source] = False
                 self._enabled[source] = False
                 self._segmenters[source] = None
@@ -620,7 +626,7 @@ class LiveSession:
             self._release_held_mic(source)
             # A failure of a source that the user already turned off is dropped.
             if self._enabled[source]:
-                self._failed.add(source)
+                self._capture_errors[source] = str(error)
             self._active[source] = False
             self._enabled[source] = False
             self._speech[source] = False
@@ -647,10 +653,16 @@ class LiveSession:
                 log.info(fmt_event("live", "source_resumed", source=source))
 
     @property
+    def capture_errors(self) -> dict[str, str]:
+        """Return the failures that still affect this recording, including after Stop."""
+        with self._lock:
+            return dict(self._capture_errors)
+
+    @property
     def failed_sources(self) -> tuple[str, ...]:
         """Return the sources that are off because their capture failed."""
         with self._lock:
-            return tuple(source for source in ("mic", "system") if source in self._failed)
+            return () if self._stopped else tuple(self._capture_errors)
 
     @property
     def silent_sources(self) -> tuple[str, ...]:
