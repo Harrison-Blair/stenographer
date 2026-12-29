@@ -19,11 +19,12 @@ def _executable(directory: pathlib.Path, name: str, body: str) -> None:
     ("tools", "pactl_body", "status", "detail_fragment"),
     [
         (("pw-record", "pw-link"), 'printf "alsa_output.test\\n"', "ok", "alsa_output.test"),
+        (("pw-record", "pw-dump"), 'printf "alsa_output.test\\n"', "ok", "alsa_output.test"),
         (("pw-record",), 'printf "alsa_output.test\\n"', "warn", "pw-link"),
         (("pw-record", "pw-link"), "exit 0", "warn", "no default sink"),
         (("pw-record", "pw-link"), "exit 1", "warn", "could not find the default sink"),
     ],
-    ids=["ok", "missing-pw-link", "empty-sink-output", "pactl-exit-1"],
+    ids=["pw-link", "pw-dump", "missing-inspector", "empty-sink-output", "pactl-exit-1"],
 )
 def test_system_capture_check_requires_tools_and_a_default_sink(
     monkeypatch, tmp_path, tools, pactl_body, status, detail_fragment
@@ -35,6 +36,8 @@ def test_system_capture_check_requires_tools_and_a_default_sink(
 
     check = additional_checks.system_capture_check()
 
+    capture = additional_checks.current_platform().system_audio_capture()
+    assert capture.available()[0] == (status == "ok")
     assert check.status == status
     assert detail_fragment in check.detail
     assert bool(check.fix) == (status == "warn")
@@ -128,8 +131,7 @@ class _Diarizer:
 def test_the_speaker_check_starts_the_helper_and_shows_its_failure(
     monkeypatch, diarizer, status, detail
 ):
-    platform = type("Platform", (), {"speaker_diarizer": lambda _self: diarizer})()
-    monkeypatch.setattr(additional_checks, "current_platform", lambda: platform)
+    monkeypatch.setattr(additional_checks.current_platform(), "speaker_diarizer", lambda: diarizer)
 
     checks = {check.check_id: check for check in additional_checks.collect_additional_checks()}
 
@@ -143,8 +145,7 @@ def test_the_speaker_check_shows_why_the_helper_process_cannot_start(monkeypatch
     from tests.lib.platform.linux.failing_start import unstartable_diarizer
 
     diarizer, _context = unstartable_diarizer(monkeypatch)
-    platform = type("Platform", (), {"speaker_diarizer": lambda _self: diarizer})()
-    monkeypatch.setattr(additional_checks, "current_platform", lambda: platform)
+    monkeypatch.setattr(additional_checks.current_platform(), "speaker_diarizer", lambda: diarizer)
 
     check = {c.check_id: c for c in additional_checks.collect_additional_checks()}["speakers"]
 

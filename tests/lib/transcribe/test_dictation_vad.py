@@ -1,67 +1,46 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Dictation silence: the VAD decides whether a capture holds speech."""
+"""Dictation silence: count the same speech as the live detector."""
 
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 
-from stenographer.lib.live.phrase_segmenter import Phrase
 from stenographer.lib.transcribe.dictation_vad import speech_seconds
+from tests.lib.live.test_phrase_segmenter import FakeSherpa, FakeVad
 
 _RATE = 16000
 
 
-def _ramp(frames: int) -> np.ndarray:
-    return np.arange(frames, dtype=np.float32)
+def test_speech_seconds_count_every_interval_including_the_flushed_one(monkeypatch):
+    vad = FakeVad(active=[(16000, 8000)], flushed=[(48000, 4000)])
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", FakeSherpa(vad))
+    assert speech_seconds(np.ones(64000, np.float32), "unused.onnx") == 0.75
+    assert vad.did_flush
 
 
-class _Segmenter:
-    """Stands in for ``PhraseSegmenter``: the Silero VAD is the external dependency."""
-
-    def __init__(self, phrases, final=()):
-        self._phrases = list(phrases)
-        self._final = list(final)
-        self.accepted: list[np.ndarray] = []
-        self.flushed = False
-
-    def accept(self, block):
-        self.accepted.append(block)
-        return self._phrases
-
-    def flush(self):
-        self.flushed = True
-        return self._final
+def test_a_silent_capture_has_no_speech_seconds(monkeypatch):
+    vad = FakeVad(active=[], flushed=[])
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", FakeSherpa(vad))
+    assert speech_seconds(np.zeros(32000, np.float32), "unused.onnx") == 0.0
 
 
-def _phrase(start_frame: int, frames: int) -> Phrase:
-    start = start_frame / _RATE
-    return Phrase(
-        source="mic",
-        start=start,
-        end=start + frames / _RATE,
-        samples=np.zeros(frames, dtype=np.float32),
-    )
+def test_speech_seconds_use_channel_zero_and_the_same_running_gain(monkeypatch):
+    vad = FakeVad(active=[], flushed=[])
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", FakeSherpa(vad))
+    stereo = np.full((1600, 2), -0.5, np.float32)
+    stereo[:512, 0] = 0.5
+    stereo[512:, 0] = 0.01
+    speech_seconds(stereo, "unused.onnx")
+    assert [len(window) for window in vad.accepted] == [512, 512, 512, 64]
+    np.testing.assert_allclose(vad.accepted[0], 0.1, rtol=1e-4)
+    np.testing.assert_allclose(vad.accepted[1], 0.002 * 2 ** (0.032 / 10), rtol=1e-4)
 
 
-def test_speech_seconds_count_every_vad_phrase_including_the_flushed_one():
-    segmenter = _Segmenter([_phrase(16000, 8000)], final=[_phrase(48000, 4000)])
-    seconds = speech_seconds(_ramp(64000), "unused.onnx", segmenter_factory=lambda: segmenter)
-    assert segmenter.flushed
-    assert seconds == 0.75
-
-
-def test_a_silent_capture_has_no_speech_seconds():
-    segmenter = _Segmenter([])
-    seconds = speech_seconds(
-        np.zeros(32000, dtype=np.float32), "unused.onnx", segmenter_factory=lambda: segmenter
-    )
-    assert seconds == 0.0
-
-
-def test_speech_seconds_hand_the_vad_channel_zero_as_one_mono_buffer():
-    stereo = np.stack([_ramp(1600), np.zeros(1600, dtype=np.float32)], axis=1)
-    segmenter = _Segmenter([])
-    speech_seconds(stereo, "unused.onnx", segmenter_factory=lambda: segmenter)
-    [block] = segmenter.accepted
-    assert block.ndim == 1
-    assert block.tolist() == _ramp(1600).tolist()
+def test_count_long_phrases_and_early_speech_before_buffer_eviction(monkeypatch):
+    vad = FakeVad(active=[(3, 26 * _RATE), (120 * _RATE, _RATE)], flushed=[(130 * _RATE, 17)])
+    monkeypatch.setitem(sys.modules, "sherpa_onnx", FakeSherpa(vad))
+    samples = np.zeros(130 * _RATE + 17, np.float32)
+    assert speech_seconds(samples, "unused.onnx") == (27 * _RATE + 17) / _RATE
+    assert vad.empty() and vad.did_flush

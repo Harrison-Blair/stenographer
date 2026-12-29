@@ -48,9 +48,12 @@ class LinuxSystemAudioCapture:
             )
         return executable, inspector, self._default_sink()
 
+    def checked_output(self) -> str:
+        return self._prerequisites()[2]
+
     def available(self) -> tuple[bool, str | None]:
         try:
-            self._prerequisites()
+            self.checked_output()
         except SystemAudioCaptureError as exc:
             return False, str(exc)
         return True, None
@@ -163,8 +166,8 @@ class LinuxSystemAudioCapture:
                 timeout=5,
             )
         except (OSError, subprocess.SubprocessError) as exc:
-            raise SystemAudioCaptureError("pactl could not get the default sink") from exc
+            raise SystemAudioCaptureError("pactl could not find the default sink") from exc
         sink = result.stdout.strip()
         if not sink:
-            raise SystemAudioCaptureError("pactl get-default-sink returned no sink name")
+            raise SystemAudioCaptureError("pactl returned no default sink")
         return sink

@@ -68,6 +68,41 @@ def test_list_and_read_sessions_returns_metrics_renames_and_speakers(tmp_path):
     assert summary.title is None and summary.title_source is None
 
 
+def test_meeting_order_matches_across_markdown_revisions_library_and_export(tmp_path):
+    writer = SessionWriter.open(tmp_path, datetime(2026, 3, 2, tzinfo=UTC))
+    arriving = [
+        _line(9, 10, "speaker-1", "Speaker 1", "later"),
+        _line(2, 3, "speaker-1", "Speaker 1", "system"),
+        _line(2, 5, "you", "You", "long"),
+        _line(2, 4, "you", "You", "first"),
+        _line(2, 4, "you", "You", "second"),
+    ]
+    for line in arriving:
+        writer.append_line(line)
+    writer.relabel({"you": "Alice"})
+    writer.close()
+    folder = writer.path
+    events = [json.loads(row) for row in (folder / "transcript.jsonl").read_text().splitlines()]
+    assert [row["text"] for row in events[:-1]] == [line.text for line in arriving]
+    assert events[-1]["type"] == "rename"
+    store = SessionStore(folder.parent)
+    expected = ["first", "second", "long", "system", "later"]
+    assert [line.text for line in store.read(folder.name).lines] == expected
+    revision = store.write_revision(
+        folder.name, arriving, method="diarization", expected_revision="transcript.jsonl"
+    )
+    markdown = folder / "transcript.md"
+    assert "**Alice:** first" in markdown.read_text()
+    for path in [
+        markdown,
+        (folder / revision).with_suffix(".md"),
+        store.export(folder.name, tmp_path / "exports", "txt"),
+    ]:
+        assert [
+            row.split()[-1] for row in path.read_text().splitlines() if row.startswith("[")
+        ] == expected
+
+
 def test_revisions_preserve_originals_and_rename_current_lines(tmp_path):
     session = _write_session(tmp_path, datetime(2026, 3, 2, 4, 5, 6, tzinfo=UTC))
     original_jsonl = (session / "transcript.jsonl").read_bytes()

@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from dataclasses import dataclass
 
 import numpy as np
 
 from stenographer.lib.platform import current_platform
-from stenographer.lib.platform.errors import SpeakerDiarizerError
+from stenographer.lib.platform.errors import (
+    SpeakerDiarizerError,
+    SystemAudioCaptureError,
+    UnsupportedPlatformError,
+)
 from stenographer.lib.platform.speaker_diarizer import SAMPLE_RATE
 
 
@@ -26,51 +29,16 @@ class DiagnosticCheck:
 
 def system_capture_check() -> DiagnosticCheck:
     """Check the PipeWire tools and the configured default sink without capture."""
-    for executable in ("pw-record", "pw-link"):
-        if shutil.which(executable) is None:
-            return DiagnosticCheck(
-                "system_capture",
-                "warn",
-                f"{executable} is not installed",
-                "Install PipeWire and its command-line tools.",
-            )
-    pactl = shutil.which("pactl")
-    if pactl is None:
-        return DiagnosticCheck(
-            "system_capture",
-            "warn",
-            "pactl is not installed; the default sink cannot be checked",
-            "Install pipewire-pulse and check the default output device.",
-        )
     try:
-        result = subprocess.run(
-            [pactl, "get-default-sink"],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=5,
-        )
-    except (OSError, subprocess.SubprocessError):
+        sink = current_platform().system_audio_capture().checked_output()
+    except (SystemAudioCaptureError, UnsupportedPlatformError) as exc:
         return DiagnosticCheck(
             "system_capture",
             "warn",
-            "pactl could not find the default sink",
-            "Select an active PipeWire output device.",
+            str(exc),
+            "Check the PipeWire tools, pactl and the default output device.",
         )
-    sink = result.stdout.strip()
-    if not sink:
-        return DiagnosticCheck(
-            "system_capture",
-            "warn",
-            "pactl returned no default sink",
-            "Select an active PipeWire output device.",
-        )
-    return DiagnosticCheck(
-        "system_capture",
-        "ok",
-        f"default sink: {sink}",
-        "",
-    )
+    return DiagnosticCheck("system_capture", "ok", f"default sink: {sink}", "")
 
 
 def ffmpeg_check() -> DiagnosticCheck:
