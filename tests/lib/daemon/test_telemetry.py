@@ -45,7 +45,7 @@ def test_delivered_utterance_logs_metrics_and_never_the_transcript(daemon_logs):
     assert "outcome=DELIVERED" in line
     assert f"chars_out={len(expected)}" in line
     assert f"chars_raw={len(result.text)}" in line
-    assert "utt=1 source=hotkey mode=hold" in line
+    assert "utt=1 source=hotkey" in line
     assert "vad_frames=16000" in line
     assert "decode_ms=1500" in line
     assert "copy_ms=8" in line
@@ -179,7 +179,6 @@ def _record(utt: int = 1) -> UtteranceRecord:
         utt=utt,
         started_at=time.perf_counter(),
         source="hotkey",
-        mode="hold",
         input_rate=48000,
         channels=1,
         capture_s=1.5,

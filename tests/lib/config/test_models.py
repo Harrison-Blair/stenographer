@@ -29,7 +29,6 @@ def test_defaults_match_spec():
     assert d.hotkey.binding == "KEY_RIGHTCTRL"
     assert d.hotkey.general_binding == "KEY_RIGHTALT"
     assert d.hotkey.cancel_binding == "KEY_ESC"
-    assert d.hotkey.mode == "hybrid"
     assert d.audio.input_device is None
     assert d.asr.idle_unload_seconds == 900
     assert d.feedback.volume == 0.6
@@ -75,19 +74,6 @@ def test_write_default_round_trips(tmp_path):
     p = tmp_path / "config.toml"
     p.write_bytes(default_toml().encode("utf-8"))
     assert Config.load(p) == Config.defaults()
-
-
-def test_default_template_ships_the_default_mode_at_the_fixed_comment_column():
-    """The written template must agree with the dataclass default and stay aligned.
-
-    Seen to FAIL twice: with only ``HotkeyConfig.mode``/``Config.defaults``
-    changed (the template still said ``mode = "hold"``), and with the template
-    edited but not re-padded (the ``#`` moved off column 31).
-    """
-
-    line = next(text for text in default_toml().splitlines() if text.startswith("mode = "))
-    assert line.startswith(f'mode = "{Config.defaults().hotkey.mode}"')
-    assert line.index("#") == 31
 
 
 def test_default_template_ships_the_two_dictation_bindings():
@@ -191,7 +177,6 @@ def test_empty_string_is_unset(tmp_path):
                 )
             },
         ),
-        ('[stenographer.hotkey]\nmode = "toggle"', "hotkey", {"mode": "toggle"}),
         (
             "[stenographer.delivery]\nrestore_clipboard = false",
             "delivery",
@@ -278,7 +263,6 @@ def test_a_removed_diarize_mic_key_loads_as_ignored_text(tmp_path, value):
             "feedback.spectrum_floor_dbfs",
         ),
         ('[stenographer.hotkey]\nbinding = ""\n', "hotkey.binding"),
-        ('[stenographer.hotkey]\nmode = "latch"\n', "hotkey.mode"),
     ],
 )
 def test_out_of_range_or_wrong_type_raises(toml_text, key):
@@ -369,6 +353,14 @@ restore_delay_ms = 2000
 [stenographer.analytics]
 resource_profiling = false
 """
+
+
+@pytest.mark.parametrize("value", ['"hold"', '"hybrid"', '"toggle"', '"latch"', "3"])
+def test_a_retired_hotkey_mode_line_loads_and_has_no_effect(value, caplog):
+    cfg = Config.loads(f"[stenographer.hotkey]\nmode = {value}\n")
+
+    assert cfg == Config.defaults()
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
 
 
 def test_a_config_with_the_removed_settings_loads_as_the_defaults(tmp_path, caplog):

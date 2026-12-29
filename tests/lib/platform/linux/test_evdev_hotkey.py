@@ -72,7 +72,6 @@ def _listener():
         lock=threading.RLock(),
         bindings={"default": frozenset({_CHORD_KEY})},
         on_binding_start=lambda _name: edges.append("start"),
-        on_binding_stop=lambda _name: edges.append("stop"),
     )
     return listener, edges
 
@@ -158,7 +157,6 @@ def test_detected_device_that_cannot_be_opened_backs_off_instead_of_spinning(mon
         lock=threading.RLock(),
         bindings={"default": parse_binding("KEY_RIGHTALT", EvdevKeyTable())},
         on_binding_start=lambda _name: None,
-        on_binding_stop=lambda _name: None,
     )
     listener.start()
     try:
@@ -242,7 +240,7 @@ def test_reacquire_returns_immediately_and_gives_up_once_stop_is_requested(monke
     assert listener._reacquire() == []
 
 
-def test_reader_loop_reports_both_edges_and_ignores_non_key_events():
+def test_reader_loop_reports_each_press_once_and_ignores_non_key_events():
     listener, edges = _listener()
     device = FakeDevice(
         "/dev/fake0",
@@ -255,22 +253,23 @@ def test_reader_loop_reports_both_edges_and_ignores_non_key_events():
             FakeEvent(evdev.ecodes.EV_KEY, _CHORD_KEY, 2),
             FakeEvent(evdev.ecodes.EV_REL, 0, 1),
             FakeEvent(evdev.ecodes.EV_KEY, _CHORD_KEY, 0),
+            FakeEvent(evdev.ecodes.EV_KEY, _CHORD_KEY, 1),
         ],
     )
     _register(listener, device)
 
     listener._reader_loop(device)
 
-    assert edges == ["start", "stop"]
+    assert edges == ["start", "start"]
     # The loop always hands the device back, so a lost HID cannot leak an fd.
     assert device.closed is True
     assert listener._devices == []
 
 
 def test_reader_loop_logs_a_lost_device_and_releases_the_chord_it_was_holding(caplog):
-    """Losing the HID mid-press must end the recording, not latch it.
+    """Losing the HID mid-press must release its keys, not keep them held.
 
-    The falling edge comes from the device's own removal, since no key-up will
+    The release comes from the device's own removal, since no key-up will
     ever arrive from a keyboard that was unplugged while held.
     """
     listener, edges = _listener()
@@ -285,7 +284,8 @@ def test_reader_loop_logs_a_lost_device_and_releases_the_chord_it_was_holding(ca
         listener._reader_loop(device)
 
     lost = [r for r in caplog.records if "device_lost" in r.message]
-    assert edges == ["start", "stop"]
+    assert edges == ["start"]
+    assert listener.wait_binding_released(timeout=0.0) is True
     assert device.closed is True
     assert lost and "device=/dev/fake0" in lost[0].message
 
@@ -327,7 +327,7 @@ def test_reader_loop_stops_once_its_device_is_no_longer_registered():
     assert device.closed is True
 
 
-def test_losing_one_device_keeps_the_others_and_reports_the_falling_edge():
+def test_losing_one_device_keeps_the_others_and_releases_its_chord():
     listener, edges = _listener()
     lost = FakeDevice("/dev/fake0")
     kept = FakeDevice("/dev/fake1")
@@ -337,11 +337,12 @@ def test_losing_one_device_keeps_the_others_and_reports_the_falling_edge():
 
     listener._device_lost(lost)
 
-    assert edges == ["start", "stop"]
     assert lost.closed is True
     assert kept.closed is False
     assert listener._devices == [kept]
     assert listener._held == set()
+    listener._key_event(id(kept), _CHORD_KEY, 1)
+    assert edges == ["start", "start"]
 
 
 def test_spawn_reader_starts_a_named_daemon_thread_for_its_device():

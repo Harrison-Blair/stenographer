@@ -13,7 +13,6 @@ from stenographer.lib.config.models import Config
 _LABELS = {
     "hotkey.binding": "Dictation key",
     "hotkey.cancel_binding": "Cancel key",
-    "hotkey.mode": "Hotkey mode",
     "hotkey.general_binding": "Second dictation key",
     "audio.input_device": "Microphone",
     "asr.idle_unload_seconds": "Idle unload",
@@ -30,7 +29,6 @@ _LABELS = {
     "delivery.restore_clipboard": "Restore clipboard",
 }
 _UNITS = {"asr.idle_unload_seconds": "s"}
-_CHOICES = {"hotkey.mode": ("hold", "toggle", "hybrid")}
 _DEVICE_KEYS = frozenset({"audio.input_device"})
 # Keys whose value is not a single number although the default is one.
 _TEXT_KEYS = frozenset({"feedback.spectrum_floor_dbfs"})
@@ -163,7 +161,7 @@ class ConfigEditor:
             return "list"
         if dotted_key in _DEVICE_KEYS:
             return "device"
-        if dotted_key in _CHOICES or dotted_key == "feedback.sound_pack":
+        if dotted_key == "feedback.sound_pack":
             return "choice"
         default = self.default(dotted_key)
         if isinstance(default, bool):
@@ -174,12 +172,9 @@ class ConfigEditor:
 
     def choices(self, dotted_key: str) -> tuple[str, ...]:
         """Return the allowed values of a choice key; the current value is always one."""
-        if dotted_key == "feedback.sound_pack":
-            from stenographer.lib.sounds.packs import discover_sound_packs
+        from stenographer.lib.sounds.packs import discover_sound_packs
 
-            values = discover_sound_packs(self.path.parent)
-        else:
-            values = _CHOICES[dotted_key]
+        values = discover_sound_packs(self.path.parent)
         current = str(self.value(dotted_key))
         return values if current in values else (*values, current)
 

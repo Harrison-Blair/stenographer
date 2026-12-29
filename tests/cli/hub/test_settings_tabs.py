@@ -77,6 +77,11 @@ async def test_settings_each_key_sits_on_the_page_as_one_field_row(tmp_path):
         assert "▶ Settings" in _screen_text(app)
 
 
+def test_settings_has_no_hotkey_mode_row(tmp_path):
+    editor = ConfigEditor(_config_path(tmp_path))
+    assert "hotkey.mode" not in editor.all_keys
+
+
 def test_settings_rows_draw_the_control_that_fits_the_key(tmp_path):
     async def exercise():
         app = _app(tmp_path)
@@ -87,7 +92,7 @@ def test_settings_rows_draw_the_control_that_fits_the_key(tmp_path):
             assert _plain(_field(app, "Echo filter")) == "(●) on"
             assert _plain(_field(app, "Vocabulary")) == "[enter] Edit list… 0 terms"
             assert _plain(_field(app, "Model")) == Config.defaults().refine.model
-            assert _plain(_field(app, "Hotkey mode")) == "hybrid ▾"
+            assert _plain(_field(app, "Sound pack")) == "minimal-ui ▾"
             assert _plain(_field(app, "Microphone")) == "Default input ▾"
 
     asyncio.run(exercise())
@@ -179,16 +184,16 @@ def test_settings_choice_and_device_rows_open_their_lists(tmp_path):
         app = _app(tmp_path, devices=devices)
         async with app.run_test(size=(150, 45)) as pilot:
             await _open(pilot)
-            await _select(pilot, "Hotkey mode")
+            await _select(pilot, "Sound pack")
             await pilot.press("enter")
             await pilot.pause()
             text = _screen_text(app)
-            for mode in ("hold", "toggle", "▶ hybrid"):
-                assert mode in text
+            for pack in ("legacy", "warm-desk", "soft-electronic", "▶ minimal-ui"):
+                assert pack in text
             await pilot.press("up", "enter")
             await pilot.pause()
-            assert app.config_editor.config.hotkey.mode == "toggle"
-            assert _field(app, "Hotkey mode").changed
+            assert app.config_editor.config.feedback.sound_pack == "soft-electronic"
+            assert _field(app, "Sound pack").changed
 
             app.settings_screen.open_setting("audio.input_device")
             await pilot.pause()
@@ -272,7 +277,7 @@ async def test_settings_letters_go_to_a_focused_text_input(tmp_path):
 @pytest.mark.parametrize(
     ("key", "label"),
     [
-        ("hotkey.mode", "Hotkey mode"),
+        ("feedback.sound_pack", "Sound pack"),
         ("feedback.spectrum_floor_dbfs", "Meter floor dBFS"),
         ("refine.model", "Model"),
         ("live.echo_filter", "Echo filter"),
@@ -358,7 +363,7 @@ async def test_settings_row_input_shows_its_rejection_on_screen(tmp_path, key, l
 async def test_settings_choice_row_shows_a_rejected_value_on_screen(tmp_path, monkeypatch):
     app = _app(tmp_path)
     async with app.run_test(size=(150, 45)) as pilot:
-        await _open(pilot, "hotkey.mode")
+        await _open(pilot, "feedback.sound_pack")
 
         def reject(key, _value):
             raise ConfigError(app.config_editor.path, key, "is not allowed here")
@@ -366,7 +371,7 @@ async def test_settings_choice_row_shows_a_rejected_value_on_screen(tmp_path, mo
         monkeypatch.setattr(app.config_editor, "set_value", reject)
         await pilot.press("enter", "up", "enter")
         await pilot.pause()
-        assert f"{FAIL} Hotkey mode is not allowed here" in _message(app)
+        assert f"{FAIL} Sound pack is not allowed here" in _message(app)
         monkeypatch.undo()
         await pilot.press("enter", "up", "enter")
         await pilot.pause()

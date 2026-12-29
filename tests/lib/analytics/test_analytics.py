@@ -836,6 +836,8 @@ def test_a_host_that_cannot_answer_liveness_leaves_work_incomplete(tmp_path):
 def test_unknown_and_unmeasurable_values_are_told_apart():
     assert clean_metrics({"capture_s": None, "words": 3}) == {"words": 3}
     assert clean_context({"device": None, "model": "medium.en"}) == {"model": "medium.en"}
+    # Records stored before hotkey.mode was removed still carry it.
+    assert clean_context({"mode": "hold"}) == {"mode": "hold"}
     for value in (["list"], float("inf"), "x" * 257, "control\x07character"):
         with pytest.raises(ValueError, match="Invalid analytics context"):
             clean_context({"device": value})

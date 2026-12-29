@@ -15,7 +15,7 @@
 
 [Release notes](https://github.com/Harrison-Blair/stenographer/releases)
 
-Local, offline, Wayland push-to-talk, toggle, or hybrid dictation daemon.
+Local, offline, Wayland toggle dictation daemon.
 Press a configurable hotkey, speak, get the text at your cursor and in your
 clipboard. See [BUILD.md](BUILD.md) for the standalone-binary build
 instructions.
@@ -24,9 +24,8 @@ instructions.
 > This `README.md` was generated with AI, but reviewed for accuracy by a human
 
 Default hotkeys: Right Ctrl and Right Alt each start a dictation with the same
-cleanup. Both use hybrid mode: tap to latch, or hold, speak,
-and release; plain hold-to-talk and toggle modes are optional. Press Escape at
-any point during an utterance to cancel it; nothing is transcribed or pasted.
+cleanup. Press either key to start, speak, and press it again to stop. Press
+Escape at any point during an utterance to cancel it; nothing is transcribed or pasted.
 
 
 <!--
@@ -135,7 +134,6 @@ default configuration directory. For example:
 [stenographer.hotkey]
 binding = "KEY_RIGHTCTRL"          # dictation key
 general_binding = "KEY_RIGHTALT"  # second dictation key
-mode = "toggle"       # or "hold"
 cancel_binding = "KEY_ESC"  # "" disables cancellation
 
 [stenographer.feedback]
@@ -151,11 +149,12 @@ service after editing it with `systemctl --user restart stenographer.service`.
 
 ## Dictate
 
-Right Ctrl and Right Alt start the same dictation. Both bindings share the
-configured mode:
+Right Ctrl and Right Alt start the same dictation:
 
-- Hold it, speak, and release for push-to-talk.
-- Tap it, speak, and tap again to stop a latched recording.
+- Press one to start, speak, and press it again to stop. Releasing the key does
+  nothing.
+- A recording that you do not stop ends after 10 minutes, and its text is
+  pasted.
 - Press Escape while recording or delivering to discard the audio and
   transcript. Nothing is pasted.
 
@@ -163,7 +162,6 @@ Otherwise the transcript is pasted at your cursor. By default, when clipboard
 capture and restoration are available, your previous item is restored about
 half a second later unless you copied something newer. Configure this with
 `restore_clipboard`. See [Keep your clipboard](docs/usage.md#keep-your-clipboard).
-Use `mode = "hold"` for push-to-talk only or `mode = "toggle"` for press/press.
 The formatter capitalizes the pronoun `i`, including when surrounded by punctuation.
 
 Set `binding` or `general_binding` to any `KEY_*` chord to rebind it. Binding errors identify the setting that contains the invalid chord.

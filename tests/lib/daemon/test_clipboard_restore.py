@@ -98,7 +98,7 @@ def _pipeline(
 
 def _record() -> UtteranceRecord:
     now = time.perf_counter()
-    return UtteranceRecord(utt=1, started_at=now, stopped_at=now, source="hotkey", mode="hold")
+    return UtteranceRecord(utt=1, started_at=now, stopped_at=now, source="hotkey")
 
 
 def test_a_refine_that_changed_the_text_writes_only_the_cleaned_text():

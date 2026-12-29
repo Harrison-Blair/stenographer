@@ -54,14 +54,13 @@ Set `STENOGRAPHER_CONFIG` to use a different file. Otherwise, when
 `XDG_CONFIG_HOME` is set, the file is
 `$XDG_CONFIG_HOME/stenographer/config.toml`.
 
-For example, use toggle mode, keep Escape as the cancel key, and hide the
-lifecycle pill:
+For example, set both dictation keys, keep Escape as the cancel key, and hide
+the lifecycle pill:
 
 ```toml
 [stenographer.hotkey]
 binding = "KEY_RIGHTCTRL"          # dictation key
 general_binding = "KEY_RIGHTALT"  # second dictation key
-mode = "toggle"              # hybrid, hold, or toggle
 cancel_binding = "KEY_ESC"  # "" disables cancellation
 
 [stenographer.feedback]
@@ -73,11 +72,11 @@ monitor under the pointer. It slides as needed to stay fully on that monitor, an
 it stays still until it hides. On X11 and other Wayland compositors, or if the
 pointer position is not available, it opens at the bottom center of the screen.
 
-Hybrid mode is the default for both dictation bindings, Right Ctrl and Right
-Alt. They start the same dictation. Tap either to latch a recording, or hold
-it while speaking and release to stop. In hold mode only the held press
-records; in toggle mode press once to start and again to stop. The two dictation
-chords and the cancel chord cannot be equal or subsets of one another.
+The default dictation keys are Right Ctrl and Right Alt. They start the same
+dictation. Press either to start a recording and press again to stop it.
+Releasing the key does nothing. A recording that you do not stop ends after 10
+minutes, and its text is pasted. The two dictation chords and the cancel chord
+cannot be equal or subsets of one another.
 
 When hub Settings saves the file, it keeps comments and settings that
 Stenographer does not know about. Restart the service after saving:
