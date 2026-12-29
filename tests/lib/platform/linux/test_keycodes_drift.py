@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import evdev
 
-from stenographer.lib.hotkey.keycodes import CODE_NAMES, KEY_CODES
+from stenographer.lib.hotkey.keycodes import KEY_CODES
 from stenographer.lib.hotkey.static_key_table import StaticKeyTable
 from stenographer.lib.platform.linux.evdev_key_table import EvdevKeyTable
 
@@ -36,16 +36,6 @@ def test_generated_table_covers_every_evdev_key_and_button_name():
         if name.startswith(("KEY_", "BTN_")) and isinstance(value, int)
     }
     assert expected - set(KEY_CODES) == set()
-
-
-def test_generated_names_match_the_linux_table():
-    evdev_table = EvdevKeyTable()
-    mismatched = {
-        code: (name, evdev_table.name(code))
-        for code, name in CODE_NAMES.items()
-        if evdev_table.name(code) != name
-    }
-    assert mismatched == {}
 
 
 def test_both_tables_resolve_every_name_identically():

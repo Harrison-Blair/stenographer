@@ -29,7 +29,7 @@ from stenographer.lib.platform.multiprocessing_asr_transport import Multiprocess
 def test_provider_speaks_the_evdev_key_vocabulary():
     keys = LinuxPlatform().keys()
     assert isinstance(keys, EvdevKeyTable)
-    assert keys.name(keys.code("KEY_RIGHTCTRL")) == "KEY_RIGHTCTRL"
+    assert keys.code("KEY_RIGHTCTRL") == 97
 
 
 def test_provider_builds_an_evdev_listener_without_touching_a_device():

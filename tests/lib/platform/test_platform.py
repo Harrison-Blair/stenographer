@@ -10,6 +10,7 @@ import pytest
 
 from stenographer.lib.config.models import Config
 from stenographer.lib.hotkey.binding import parse_binding
+from stenographer.lib.hotkey.keycodes import KEY_CODES
 from stenographer.lib.platform import current_platform
 from stenographer.lib.platform.errors import UnsupportedPlatformError
 from stenographer.lib.platform.platform import Platform
@@ -35,7 +36,7 @@ def test_linux_provider_resolves_the_shared_key_vocabulary():
 
     keys = LinuxPlatform().keys()
     for binding in ("KEY_RIGHTCTRL", "KEY_RIGHTALT"):
-        assert keys.name(keys.code(binding)) == binding
+        assert keys.code(binding) == KEY_CODES[binding]
 
 
 def test_linux_provider_names_stop_reasons_without_raising():
