@@ -203,7 +203,7 @@ The chord may not contain Escape, which is the cancel key.
 - `stenographer doctor` — check capabilities and print fixes.
 - `stenographer devices` — list the PipeWire microphones (source name and description).
 - `stenographer sounds [PACK]` — list, preview, or select sound feedback.
-- `stenographer stats` — view, export, or delete local numeric statistics; the summary defaults to hotkey dictations (`--source all` includes file transcriptions).
+- `stenographer stats` — view, export, or delete local statistics; the summary defaults to hotkey dictations (`--source all` includes file transcriptions).
 - `stenographer transcribe FILE [--refine]` — transcribe an audio file; `--refine` cleans the text as dictation does. WAV, FLAC, OGG, and MP3 files decode directly; M4A and AAC files need the system `ffmpeg` executable, as in the hub's file import.
 - `stenographer model download [--asr] [--refine]` — fetch selected models explicitly; flags combine.
   The voice-activity and speaker models ship with the app and need no download.
