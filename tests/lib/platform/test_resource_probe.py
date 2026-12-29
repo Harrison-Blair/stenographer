@@ -1,101 +1,33 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Host and process resource sampling against real psutil and a real vendor tool.
+"""Host and process resource sampling against real psutil.
 
-psutil samples this interpreter and this host for real. The NVIDIA branch runs
-a real ``nvidia-smi`` script written into a temporary directory that is placed
-on ``PATH``, so the CSV parse, the bounded timeout and every failure branch are
-exercised through a genuine subprocess rather than a stubbed one.
+psutil samples this interpreter and this host for real.
 """
 
 from __future__ import annotations
 
 import os
-import pathlib
 import subprocess
 import sys
 import time
 
-import pytest
-
 from stenographer.lib.platform.resource_probe import ResourceProbe
 
-_ARGS_LOG = "nvidia-smi.args"
+
+def test_a_sample_starts_no_gpu_tool_and_has_no_gpu_field(monkeypatch, tmp_path):
+    called = tmp_path / "called"
+    tool = tmp_path / "nvidia-smi"
+    tool.write_text(f'#!/bin/sh\ntouch "{called}"\necho "12, 2048"\n')
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+
+    sample = ResourceProbe()()
+
+    assert not called.exists()
+    assert not any("gpu" in name for name in (*sample, *sample["reasons"]))
 
 
-def _nvidia_smi(tmp_path: pathlib.Path, body: str, *, shebang: str = "#!/bin/sh") -> pathlib.Path:
-    """Write a real executable ``nvidia-smi`` and put its directory on PATH."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    script = bin_dir / "nvidia-smi"
-    script.write_text(f'{shebang}\nprintf "%s\\n" "$@" > "{tmp_path / _ARGS_LOG}"\n{body}\n')
-    script.chmod(0o755)
-    return bin_dir
-
-
-def _probe_with_nvidia(monkeypatch, tmp_path, body, *, shebang="#!/bin/sh") -> dict:
-    bin_dir = _nvidia_smi(tmp_path, body, shebang=shebang)
-    # Ahead of the host's own PATH, so this script is the one that is found
-    # while the script itself still has the usual utilities available.
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    return ResourceProbe()()
-
-
-def test_gpu_metrics_are_averaged_utilization_and_summed_megabytes(monkeypatch, tmp_path):
-    sample = _probe_with_nvidia(monkeypatch, tmp_path, 'echo "12, 2048"\necho "20, 1024"\necho ""')
-
-    assert sample["gpu_utilization_percent"] == pytest.approx(16.0)
-    assert sample["gpu_memory_used_bytes"] == 3072 * 1048576
-    assert "gpu" not in sample["reasons"]
-
-
-def test_the_gpu_query_asks_only_for_anonymous_aggregates(monkeypatch, tmp_path):
-    _probe_with_nvidia(monkeypatch, tmp_path, 'echo "12, 2048"')
-
-    assert (tmp_path / _ARGS_LOG).read_text().splitlines() == [
-        "--query-gpu=utilization.gpu,memory.used",
-        "--format=csv,noheader,nounits",
-    ]
-
-
-@pytest.mark.parametrize(
-    ("body", "shebang", "expected_reason"),
-    [
-        pytest.param('echo "12"', "#!/bin/sh", "gpu_metrics_unavailable", id="too_few_fields"),
-        pytest.param("true", "#!/bin/sh", "gpu_metrics_unavailable", id="no_output"),
-        pytest.param(
-            'echo "12, 2048, 7"', "#!/bin/sh", "gpu_metrics_unavailable", id="too_many_fields"
-        ),
-        pytest.param(
-            'echo "N/A, [Not Supported]"', "#!/bin/sh", "gpu_probe_failed", id="unparseable_values"
-        ),
-        pytest.param('echo "12, 2048"\nexit 9', "#!/bin/sh", "gpu_probe_failed", id="nonzero_exit"),
-        pytest.param("true", "#!/nonexistent/interpreter", "gpu_probe_failed", id="unlaunchable"),
-    ],
-)
-def test_a_bad_vendor_tool_reports_its_reason_rather_than_a_number(
-    monkeypatch, tmp_path, body, shebang, expected_reason
-):
-    sample = _probe_with_nvidia(monkeypatch, tmp_path, body, shebang=shebang)
-
-    assert sample["gpu_utilization_percent"] is None
-    assert sample["gpu_memory_used_bytes"] is None
-    assert sample["reasons"]["gpu"] == expected_reason
-
-
-def test_a_hanging_vendor_tool_cannot_stall_the_sample(monkeypatch, tmp_path):
-    started_at = time.monotonic()
-
-    sample = _probe_with_nvidia(monkeypatch, tmp_path, "sleep 30")
-    elapsed = time.monotonic() - started_at
-
-    assert sample["reasons"]["gpu"] == "gpu_probe_failed"
-    # The child really was still running when the sample gave up on it, and
-    # the wait is bounded far below the daemon's sampling interval.
-    assert 0.1 <= elapsed < 5.0
-
-
-def test_an_unknown_process_makes_the_whole_application_sample_incomplete(monkeypatch, tmp_path):
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+def test_an_unknown_process_makes_the_whole_application_sample_incomplete():
     probe = ResourceProbe()
 
     sample = probe((999_999_999,))
@@ -107,8 +39,7 @@ def test_an_unknown_process_makes_the_whole_application_sample_incomplete(monkey
     assert sample["host_memory_total_bytes"] > 0
 
 
-def test_registered_process_cpu_accumulates_and_memory_is_measured(monkeypatch, tmp_path):
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+def test_registered_process_cpu_accumulates_and_memory_is_measured():
     probe = ResourceProbe()
 
     first = probe()
@@ -123,10 +54,7 @@ def test_registered_process_cpu_accumulates_and_memory_is_measured(monkeypatch, 
     assert second["monotonic_seconds"] >= first["monotonic_seconds"]
 
 
-def test_retired_process_baselines_are_released_without_recounting_live_processes(
-    monkeypatch, tmp_path
-):
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+def test_retired_process_baselines_are_released_without_recounting_live_processes():
     probe = ResourceProbe()
     child = subprocess.Popen(
         [
@@ -156,8 +84,7 @@ def test_retired_process_baselines_are_released_without_recounting_live_processe
     assert after_exit["cpu_seconds"] >= resumed["cpu_seconds"]
 
 
-def test_host_cpu_percent_needs_a_baseline_before_it_can_be_reported(monkeypatch, tmp_path):
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+def test_host_cpu_percent_needs_a_baseline_before_it_can_be_reported():
     probe = ResourceProbe()
 
     first = probe()
@@ -173,62 +100,3 @@ def test_host_cpu_percent_needs_a_baseline_before_it_can_be_reported(monkeypatch
     assert sample["host_cpu_percent"] is not None
     assert 0.0 <= sample["host_cpu_percent"] <= 100.0
     assert "host_cpu" not in sample["reasons"]
-
-
-def _drm_root(tmp_path: pathlib.Path, cards: dict[str, dict[str, str]]) -> pathlib.Path:
-    """Build a real sysfs-shaped DRM tree: ``card<N>/device/<metric>`` files."""
-    root = tmp_path / "drm"
-    for card, metrics in cards.items():
-        device = root / card / "device"
-        device.mkdir(parents=True)
-        for name, value in metrics.items():
-            (device / name).write_text(value, encoding="utf-8")
-    return root
-
-
-def _sysfs_sample(monkeypatch, tmp_path: pathlib.Path, root: pathlib.Path) -> dict:
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
-    probe = ResourceProbe(sysfs_drm_root=root)
-    assert probe._nvidia is None
-    return probe()
-
-
-@pytest.mark.skipif(sys.platform != "linux", reason="the sysfs aggregate is Linux-only")
-def test_sysfs_metrics_are_averaged_across_cards_and_summed_in_bytes(monkeypatch, tmp_path):
-    root = _drm_root(
-        tmp_path,
-        {
-            "card0": {"gpu_busy_percent": "30\n", "mem_info_vram_used": "1048576\n"},
-            "card1": {"gpu_busy_percent": "10\n", "mem_info_vram_used": "2097152\n"},
-            "cardX": {"gpu_busy_percent": "99\n", "mem_info_vram_used": "99\n"},
-        },
-    )
-
-    sample = _sysfs_sample(monkeypatch, tmp_path, root)
-
-    # "cardX" is not a card index and is not globbed in.
-    assert sample["gpu_utilization_percent"] == pytest.approx(20.0)
-    assert sample["gpu_memory_used_bytes"] == 3145728
-    assert "gpu" not in sample["reasons"]
-
-
-@pytest.mark.skipif(sys.platform != "linux", reason="the sysfs aggregate is Linux-only")
-@pytest.mark.parametrize(
-    "cards",
-    [
-        {},
-        {"card0": {}},
-        {"card0": {"gpu_busy_percent": "not a number", "mem_info_vram_used": "1048576"}},
-        # A card that reports utilization but no memory would otherwise make an
-        # aggregate out of unequal sets of devices.
-        {"card0": {"gpu_busy_percent": "30"}},
-    ],
-)
-def test_sysfs_metrics_that_do_not_add_up_report_nothing(monkeypatch, tmp_path, cards):
-    sample = _sysfs_sample(monkeypatch, tmp_path, _drm_root(tmp_path, cards))
-
-    assert sample["gpu_utilization_percent"] is None
-    assert sample["gpu_memory_used_bytes"] is None
-    assert sample["reasons"]["gpu"] == "native_gpu_probe_unavailable"
-    # The rest of the sample is unaffected by an absent GPU.
-    assert sample["host_memory_total_bytes"] > 0

@@ -80,8 +80,6 @@ METRICS = frozenset(
         "app_rss_bytes_max",
         "host_cpu_percent_avg",
         "host_memory_used_bytes_max",
-        "gpu_utilization_percent_avg",
-        "gpu_memory_used_bytes_max",
         "resource_window_s",
         "resource_boundary_samples",
         "resource_boundary_missing",
@@ -93,6 +91,9 @@ METRICS = frozenset(
         "app_memory_samples",
         "host_cpu_samples",
         "host_memory_samples",
+        # Only older records have the GPU metrics.
+        "gpu_utilization_percent_avg",
+        "gpu_memory_used_bytes_max",
         "gpu_utilization_samples",
         "gpu_memory_samples",
     ]
