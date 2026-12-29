@@ -149,6 +149,21 @@ def test_a_quiet_source_shows_at_once_after_a_pause():
     assert max(_heights(model.rows)) > 0
 
 
+def test_system_sound_after_a_fade_out_matches_a_fresh_meter():
+    """System sound has no room noise, so a fade teaches its meter nothing."""
+    music = np.random.default_rng(1).standard_normal((125, 512)).astype(np.float32) * 0.05
+    fade = 10 ** (-np.linspace(0, 90, 32 * 512) / 20).reshape(32, 512).astype(np.float32)
+    model = _on_model("system")
+    for block in (*music, *(music[:32] * fade), *np.zeros((32, 512), dtype=np.float32)):
+        model.feed(block)
+
+    fresh = _on_model("system")
+    for block in music:
+        model.feed(block)
+        fresh.feed(block)
+        assert model.rows == fresh.rows
+
+
 class MeterApp(App):
     CSS = NO_BACKGROUND_CSS
 

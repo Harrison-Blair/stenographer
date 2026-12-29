@@ -28,10 +28,13 @@ class SpectrumAnalyzer:
     """Monitor that learns the noise of each band and shows the levels above it.
 
     The learned noise stays for the life of the analyzer. Samples and motion belong
-    to one recording.
+    to one recording. Without *learn_noise*, the display floor stays at
+    ``MAX_DISPLAY_FLOOR_DBFS``: system sound has no room noise, and a fade-out
+    would teach a floor that is far too low.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, learn_noise: bool = True) -> None:
+        self._learns_noise = learn_noise
         self._noise = np.full(SPECTRUM_BANDS, _MAX_NOISE_DBFS, dtype=np.float64)
         self._level = np.full(SPECTRUM_BANDS, MAX_DISPLAY_FLOOR_DBFS, dtype=np.float64)
         self._stream_epoch: int | None = None
@@ -94,7 +97,8 @@ class SpectrumAnalyzer:
                 self._window[-block.size :] = block
 
         dbfs = _band_dbfs(self._window, sample_rate)
-        self._learn_noise(dbfs, elapsed)
+        if self._learns_noise:
+            self._learn_noise(dbfs, elapsed)
         target = display_levels(dbfs, self._noise + NOISE_HEADROOM_DB)
         self._smoothed = smooth_spectrum(self._smoothed, target, elapsed)
         return quantize_spectrum(self._smoothed)

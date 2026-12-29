@@ -183,9 +183,10 @@ to quit after each session has saved; press `n` to keep the hub open.
 In the full form, each meter shows 18 frequency bands in 8 rows, the band labels
 `100 200 400 800 1k6 3k2 6k4`, the level and the 3-second peak in dBFS (for
 example `-23.4`), and a speech light (`● speech` or `○ quiet`) from the voice
-detector of the source. The bands show the sound above the room noise: each band
-learns the noise of its source and keeps it over a pause and for the next recording.
-The level and the peak in dBFS do not depend on it.
+detector of the source. The microphone bands show the sound above the room noise:
+each band learns the noise of the microphone and keeps it over a pause and for the
+next recording. The system bands start at a fixed -45 dBFS. The level and the peak in
+dBFS do not depend on either.
 In the short-spectrum form, the meters sit side by side with
 2 rows of bands and no band labels; the microphone head leaves `[d] device` to the
 status line, so the device name still shows at 80 columns. In the level-line form, each source is one line:

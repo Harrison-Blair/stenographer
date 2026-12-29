@@ -355,7 +355,7 @@ def test_speech_shows_after_a_change_to_a_quieter_microphone() -> None:
 
 @pytest.mark.parametrize("onset", [0, 400, 500], ids=["block_start", "in_block", "block_end"])
 def test_sound_after_digital_silence_does_not_fill_the_bars(onset: int) -> None:
-    """System sound is often all zeros before it starts, also inside a block."""
+    """A muted microphone sends zeros, and the sound can start inside a block."""
     sound = _speech(4, _LOUD_GAIN)
     direct = _mean_bar(SpectrumAnalyzer(), sound)
     silence = np.zeros(3 * _RATE // 512 * 512 + onset)

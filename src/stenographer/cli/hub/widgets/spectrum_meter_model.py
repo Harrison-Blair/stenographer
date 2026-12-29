@@ -48,7 +48,7 @@ class SpectrumMeterModel:
         self.source = source
         self.device = device
         self.speech = False
-        self._analyzer = SpectrumAnalyzer()
+        self._analyzer = SpectrumAnalyzer(learn_noise=source == "mic")
         self._clock = clock if clock is not None else time.monotonic
         self._lock = threading.Lock()
         self._state = "idle"
