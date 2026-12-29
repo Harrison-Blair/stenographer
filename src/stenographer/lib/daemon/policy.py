@@ -62,12 +62,12 @@ def toggle_action(
     return None
 
 
-def max_duration_applies(armed_generation: int, current_generation: int, recording: bool) -> bool:
-    """Guard a fired max-duration timer against stale delivery. PURE.
+def timer_applies(armed_generation: int, current_generation: int, recording: bool) -> bool:
+    """Guard a fired recording timer against stale delivery. PURE.
 
     ``Timer.cancel()`` cannot stop a callback that already fired and is
     blocked on the state lock, so a timer armed for recording N could
-    otherwise stop recording N+1. The timer only applies to the very
+    otherwise act on recording N+1. The timer only applies to the very
     recording it was armed for, and only while that recording is live.
     """
     return armed_generation == current_generation and recording

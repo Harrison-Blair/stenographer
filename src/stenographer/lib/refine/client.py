@@ -24,8 +24,6 @@ if TYPE_CHECKING:
 
 #: Metadata calls answer instantly on a live server and must not hang the caller.
 PROBE_TIMEOUT_SECONDS = 5.0
-#: A cold model can take a while to load into VRAM before it answers at all.
-WARM_TIMEOUT_SECONDS = 300.0
 #: A pull is a multi-gigabyte download with its own progress; only a stall
 #: between chunks should end it.
 PULL_READ_TIMEOUT_SECONDS = 300.0
@@ -233,14 +231,8 @@ def pull_progress_line(record: dict) -> str:
     return status_text
 
 
-def warm_model(
-    host: str, model: str, *, keep_alive: int, timeout: float = WARM_TIMEOUT_SECONDS
-) -> None:
-    """Load *model* and hold it for *keep_alive*. Raises only RefineError.
-
-    The default budget suits the background warm at daemon start, which nobody
-    is waiting on. An utterance waiting for a cold model passes a shorter one.
-    """
+def warm_model(host: str, model: str, *, keep_alive: int, timeout: float) -> None:
+    """Load *model* and hold it for *keep_alive*. Raises only RefineError."""
 
     _post_read(
         api_url(host, "generate"), build_warm_body(model=model, keep_alive=keep_alive), timeout

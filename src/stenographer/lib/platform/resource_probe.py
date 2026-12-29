@@ -2,13 +2,7 @@
 from __future__ import annotations
 
 import os
-import shutil
-import subprocess
-import sys
 import time
-from pathlib import Path
-
-_SYSFS_DRM_ROOT = Path("/sys/class/drm")
 
 
 class ResourceProbe:
@@ -16,19 +10,14 @@ class ResourceProbe:
 
     psutil performs native host calls. CPU utilization needs two observations;
     the first is unknown. Missing process samples never masquerade as zero.
-    GPU data comes from bounded NVIDIA queries or Linux aggregate sysfs metrics.
     CPU totals accumulate observations by process identity so retiring a child
     cannot subtract work. Work after its final observation remains unmeasured.
     """
 
-    def __init__(self, *, sysfs_drm_root: Path = _SYSFS_DRM_ROOT):
+    def __init__(self):
         self._host_cpu = None
         self._process_cpu: dict[tuple[int, float], float] = {}
         self._cpu_total = 0.0
-        self._nvidia = shutil.which("nvidia-smi")
-        # The Linux aggregate-metrics root; injectable so the sysfs branch can
-        # be exercised against a real directory tree instead of the live host.
-        self._sysfs_drm_root = sysfs_drm_root
 
     def __call__(self, pids=()) -> dict:
         import psutil
@@ -41,8 +30,6 @@ class ResourceProbe:
             "host_cpu_percent": None,
             "host_memory_used_bytes": None,
             "host_memory_total_bytes": None,
-            "gpu_utilization_percent": None,
-            "gpu_memory_used_bytes": None,
             "reasons": reasons,
         }
         rss = 0
@@ -89,52 +76,4 @@ class ResourceProbe:
             self._host_cpu = total, idle
         except (psutil.Error, OSError):
             reasons["host"] = "host_probe_unavailable"
-        gpu, reason = self._gpu()
-        result.update(gpu)
-        if reason:
-            reasons["gpu"] = reason
         return result
-
-    def _gpu(self) -> tuple[dict, str | None]:
-        """Aggregate vendor metrics only; no process/device identities are retained."""
-        if self._nvidia:
-            try:
-                sample = subprocess.run(
-                    [
-                        self._nvidia,
-                        "--query-gpu=utilization.gpu,memory.used",
-                        "--format=csv,noheader,nounits",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=0.2,
-                    check=True,
-                )
-                rows = [
-                    tuple(float(value.strip()) for value in line.split(","))
-                    for line in sample.stdout.splitlines()
-                    if line.strip()
-                ]
-                if not rows or any(len(row) != 2 for row in rows):
-                    return {}, "gpu_metrics_unavailable"
-                return {
-                    "gpu_utilization_percent": sum(row[0] for row in rows) / len(rows),
-                    "gpu_memory_used_bytes": sum(row[1] for row in rows) * 1048576,
-                }, None
-            except (OSError, ValueError, subprocess.SubprocessError):
-                return {}, "gpu_probe_failed"
-        if sys.platform == "linux":
-            devices = list(self._sysfs_drm_root.glob("card[0-9]*/device"))
-            usage, memory = [], []
-            for device in devices:
-                try:
-                    usage.append(float((device / "gpu_busy_percent").read_text()))
-                    memory.append(int((device / "mem_info_vram_used").read_text()))
-                except (OSError, ValueError):
-                    continue
-            if usage and memory and len(usage) == len(memory):
-                return {
-                    "gpu_utilization_percent": sum(usage) / len(usage),
-                    "gpu_memory_used_bytes": sum(memory),
-                }, None
-        return {}, "native_gpu_probe_unavailable"

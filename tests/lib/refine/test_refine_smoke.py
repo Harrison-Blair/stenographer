@@ -6,7 +6,7 @@ unless an Ollama actually answers on the configured host with the configured
 model already installed: this suite may not pull models. It is the only test in
 the project that speaks to a model.
 
-It warms the model first, exactly as the daemon does at start, so the cold load
+It warms the model first, as the daemon does during a recording, so the cold load
 is not charged against the per-utterance budget. A machine whose GPU is already
 busy with something else can still miss that budget; a timeout here is the
 fail-open path working, not the feature being broken.

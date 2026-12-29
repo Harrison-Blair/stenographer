@@ -27,6 +27,12 @@ _AUTO_CPU_THREAD_CAP = 8
 _CPU_THREAD_FALLBACK = 4
 
 
+#: Speech threads of a recording, where phrases arrive all the time. Measured on
+#: an i7-10875H, 2026-12-28, one 2.8 s phrase: 2 threads 1.6 CPU s and 0.67 s
+#: wait, 8 threads 5.7 CPU s and 0.43 s wait.
+LIVE_CPU_THREADS = 2
+
+
 def resolve_cpu_threads(physical_cores: int | None) -> int:
     """*physical_cores* capped at eight, falling back to four when the host
     could not count them."""

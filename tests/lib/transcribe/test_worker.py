@@ -169,9 +169,9 @@ def make_worker():
     """Build workers over a fake transport and shut each one down after the test."""
     workers: list[Worker] = []
 
-    def make(transport, *, idle_seconds: float = 0.0, **observers) -> Worker:
+    def make(transport, *, idle_seconds: float = 0.0, **options) -> Worker:
         cfg = replace(Config.loads("").asr, idle_unload_seconds=idle_seconds)
-        worker = Worker(cfg, transport=transport, **observers)
+        worker = Worker(cfg, transport=transport, **options)
         workers.append(worker)
         return worker
 
@@ -204,11 +204,22 @@ def test_warmup_loads_the_model_and_announces_the_lifecycle_in_order(make_worker
     worker = make_worker(transport, **observers)
     worker.warmup(7)
 
-    assert transport.spawned[0].sent == [("load", 7)]
+    assert transport.spawned[0].sent == [("load", None, 7)]
     assert events == ["model_loading", "model_loading_finished"]
     assert worker.is_model_ready is True
     assert _child_running(worker) is True
     assert worker.process_ids == (4321,)
+
+
+def test_a_worker_with_a_thread_count_asks_each_child_for_it(make_worker):
+    transport = FakeAsrTransport()
+
+    worker = make_worker(transport, cpu_threads=2)
+    worker.warmup(7)
+    transport.spawned[0].running = False
+    worker.warmup(8)
+
+    assert [child.sent for child in transport.spawned] == [[("load", 2, 7)], [("load", 2, 8)]]
 
 
 def test_a_second_warmup_reuses_the_already_loaded_model(make_worker):
@@ -219,7 +230,7 @@ def test_a_second_warmup_reuses_the_already_loaded_model(make_worker):
     worker.warmup()
     worker.warmup()
 
-    assert transport.spawned[0].sent == [("load", None)]
+    assert transport.spawned[0].sent == [("load", None, None)]
     assert events == ["model_loading", "model_loading_finished"]
     assert len(transport.spawned) == 1
 
@@ -296,7 +307,7 @@ def test_a_dead_child_is_replaced_on_the_next_request(make_worker, caplog):
     assert "worker: replacing_child phase=respawn exit_code=3" in caplog.text
     assert len(transport.spawned) == 2
     # The new child is cold: its own model load is requested again.
-    assert transport.spawned[1].sent == [("load", None)]
+    assert transport.spawned[1].sent == [("load", None, None)]
     assert worker.is_model_ready is True
 
 

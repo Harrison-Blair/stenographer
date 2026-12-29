@@ -15,10 +15,6 @@ def test_native_resources_have_real_process_identity():
     assert sample["resident_bytes"] > 0
     assert sample["host_memory_total_bytes"] > 0
     assert sample["host_cpu_percent"] is None
-    if sample["gpu_memory_used_bytes"] is None:
-        assert "gpu" in sample["reasons"]
-    else:
-        assert sample["gpu_memory_used_bytes"] >= 0
 
 
 def test_retiring_registered_child_does_not_subtract_cpu():

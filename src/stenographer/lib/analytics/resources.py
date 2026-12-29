@@ -41,7 +41,6 @@ class ResourceSummary:
                     "application",
                     "host",
                     "host_cpu",
-                    "gpu",
                 ):
                     # Only fixed categories are retained, never a provider exception message.
                     reason = (
@@ -52,8 +51,6 @@ class ResourceSummary:
                             "registered_process_unavailable",
                             "baseline_required",
                             "host_probe_unavailable",
-                            "gpu_probe_failed",
-                            "native_gpu_probe_unavailable",
                         )
                         else "unavailable"
                     )
@@ -68,8 +65,6 @@ class ResourceSummary:
             "resident_bytes",
             "host_cpu_percent",
             "host_memory_used_bytes",
-            "gpu_utilization_percent",
-            "gpu_memory_used_bytes",
         ):
             # The provider's first percentage may span idle time since its last
             # observation of the previous utterance. This window needs a baseline.
@@ -109,13 +104,6 @@ class ResourceSummary:
             ("resident_bytes", "app_rss_bytes_max", "app_memory_samples", False),
             ("host_cpu_percent", "host_cpu_percent_avg", "host_cpu_samples", True),
             ("host_memory_used_bytes", "host_memory_used_bytes_max", "host_memory_samples", False),
-            (
-                "gpu_utilization_percent",
-                "gpu_utilization_percent_avg",
-                "gpu_utilization_samples",
-                True,
-            ),
-            ("gpu_memory_used_bytes", "gpu_memory_used_bytes_max", "gpu_memory_samples", False),
         ):
             count, total, maximum = self.values.get(source, (0, 0, 0))
             result[coverage] = count

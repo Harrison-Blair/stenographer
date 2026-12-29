@@ -15,9 +15,11 @@ from stenographer.lib.config.models import Config
 from stenographer.lib.contracts.loading_model import LoadingModel
 from stenographer.lib.contracts.overlay_state import OverlayState
 from stenographer.lib.daemon.daemon import Daemon
+from stenographer.lib.refine import ollama_refiner
 from stenographer.lib.refine.cancellation import never_cancelled
 from stenographer.lib.transcribe.errors import WorkerError
 from stenographer.lib.transcribe.results import TranscriptionResult
+from tests.lib.refine.helpers import _answer, _refiner
 
 from .support import (
     _SPEECH,
@@ -30,6 +32,7 @@ from .support import (
     _no_network_cfg,
     _Platform,
     _Recorder,
+    _Refiner,
     _run_utterance,
     _Status,
     _summary,
@@ -345,6 +348,213 @@ def test_the_max_duration_timer_counts_from_the_press(monkeypatch):
         daemon.stop()
 
 
+@pytest.fixture
+def cold_ollama(monkeypatch) -> list[str]:
+    """The requests to an Ollama whose model is not resident, in order."""
+    requests: list[str] = []
+
+    def answer(name, reply=None):
+        def request(*args, **kwargs):
+            requests.append(name)
+            return reply
+
+        return request
+
+    monkeypatch.setattr(ollama_refiner, "is_model_loaded", answer("probe", False))
+    monkeypatch.setattr(ollama_refiner, "warm_model", answer("load"))
+    monkeypatch.setattr(ollama_refiner, "unload_model", answer("unload"))
+    monkeypatch.setattr(
+        ollama_refiner,
+        "post_chat",
+        answer("chat", _answer("Please send the report to the whole team today.")),
+    )
+    return requests
+
+
+def test_the_service_start_loads_no_cleanup_model():
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    service = threading.Thread(target=daemon.run)
+    service.start()
+    try:
+        assert daemon._listener.started.wait(timeout=5.0)
+    finally:
+        daemon.request_stop()
+        service.join(timeout=5.0)
+        daemon.stop()
+
+    assert not service.is_alive()
+    assert refiner.warmed == 0
+
+
+def test_a_recording_that_reaches_the_load_delay_loads_the_cleanup_model_once(
+    monkeypatch, daemon_logs
+):
+    monkeypatch.setattr("stenographer.lib.daemon.daemon.REFINE_LOAD_DELAY_SECONDS", 0.05)
+    refiner = _Refiner(refined="Cleaned.", min_words=1)
+    daemon = _daemon(
+        result=TranscriptionResult(text="um cleaned", duration_seconds=1.0), refiner=refiner
+    )
+    try:
+        daemon.on_key_down()
+        assert refiner.warm_entered.wait(timeout=5.0)
+        daemon.on_key_up()
+        _join_pipeline(daemon)
+        assert daemon._deliverer.delivered == ["Cleaned."]
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 1
+    assert "outcome=DELIVERED" in _summary(daemon_logs)
+
+
+def test_ten_words_in_a_short_recording_load_the_cleanup_model_only_after_the_stop(cold_ollama):
+    spoken = "um please send the report to the whole team today"
+    daemon = _daemon(
+        result=TranscriptionResult(text=spoken, duration_seconds=1.0), refiner=_refiner()
+    )
+    try:
+        daemon.on_key_down()
+        assert cold_ollama == []
+        daemon.on_key_up()
+        _join_pipeline(daemon)
+
+        assert cold_ollama == ["probe", "load", "chat"]
+        assert daemon._deliverer.delivered == ["Please send the report to the whole team today. "]
+    finally:
+        daemon.stop()
+
+
+def test_the_cleanup_model_load_is_due_two_seconds_into_a_recording():
+    daemon = _daemon(refiner=_Refiner())
+    try:
+        daemon.on_key_down()
+        assert daemon._refine_timer.interval == 2.0
+    finally:
+        daemon.stop()
+
+
+def test_a_recording_without_cleanup_arms_no_load():
+    daemon = _daemon()
+    try:
+        daemon.on_key_down()
+        assert daemon._refine_timer is None
+    finally:
+        daemon.stop()
+
+
+@pytest.mark.parametrize(("end", "outcome"), [("on_key_up", "SILENT"), ("on_cancel", "CANCELLED")])
+def test_a_recording_that_ended_before_the_load_delay_loads_nothing(end, outcome, daemon_logs):
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner, speech=0)
+    try:
+        daemon.on_key_down()
+        timer = daemon._refine_timer
+        getattr(daemon, end)()
+        assert timer.finished.is_set()
+        # A handler that already waited for the lock still runs.
+        daemon._on_refine_load_due(1)
+        _join_pipeline(daemon)
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 0
+    assert f"outcome={outcome}" in _summary(daemon_logs)
+
+
+def test_a_held_load_timer_does_nothing_for_the_next_recording():
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    try:
+        daemon.on_key_down()
+        daemon.on_cancel()
+        daemon.on_key_down()
+
+        daemon._on_refine_load_due(1)
+        assert not refiner.warm_entered.wait(timeout=0.2)
+
+        daemon._on_refine_load_due(2)
+        assert refiner.warm_entered.wait(timeout=5.0)
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 1
+
+
+def test_a_load_that_falls_due_while_escape_ends_the_recording_does_not_start(monkeypatch):
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    cancel_recording = daemon._cancel_recording
+
+    def fall_due_first(generation):
+        # Escape has marked the recording cancelled and released the state lock.
+        assert daemon._recording is True
+        daemon._on_refine_load_due(generation)
+        cancel_recording(generation)
+
+    monkeypatch.setattr(daemon, "_cancel_recording", fall_due_first)
+    try:
+        daemon.on_key_down()
+        daemon.on_cancel()
+        assert daemon._recording is False
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 0
+
+
+def test_a_stop_during_the_residency_check_sends_no_load(cold_ollama, monkeypatch):
+    daemon = _daemon(refiner=_refiner())
+    check_open = threading.Event()
+
+    def answer_after_the_stop_began(host, model):
+        check_open.set()
+        assert daemon._listener.stopped.wait(timeout=5.0)
+        return False
+
+    monkeypatch.setattr(ollama_refiner, "is_model_loaded", answer_after_the_stop_began)
+    daemon.on_key_down()
+    daemon._on_refine_load_due(1)
+    assert check_open.wait(timeout=5.0)
+    daemon.stop()
+    daemon._refine_warmup_thread.join(timeout=5.0)
+
+    assert "load" not in cold_ollama
+    assert cold_ollama[-1] == "unload"
+
+
+def test_no_cleanup_model_load_starts_once_shutdown_began():
+    refiner = _Refiner()
+    daemon = _daemon(refiner=refiner)
+    try:
+        daemon.on_key_down()
+        daemon.request_stop()
+        daemon._on_refine_load_due(1)
+    finally:
+        daemon.stop()
+
+    assert refiner.warmed == 0
+
+
+def test_a_load_that_still_runs_is_not_started_again_by_the_next_recording():
+    refiner = _Refiner()
+    refiner.block_warm = True
+    daemon = _daemon(refiner=refiner)
+    try:
+        daemon.on_key_down()
+        daemon._on_refine_load_due(1)
+        assert refiner.warm_entered.wait(timeout=5.0)
+        daemon.on_cancel()
+
+        daemon.on_key_down()
+        daemon._on_refine_load_due(2)
+    finally:
+        refiner.warm_release.set()
+        daemon.stop()
+
+    assert refiner.warmed == 1
+
+
 def test_stop_closes_a_recording_whose_key_was_released_as_cancelled(daemon_logs):
     # No key is held to end the recording, so shutdown owes it the one summary line.
     daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0))
@@ -380,6 +590,21 @@ def test_build_wires_the_worker_callbacks_onto_this_daemon(tmp_path, monkeypatch
         assert status.loading == [(LoadingModel.ASR, True)]
         daemon._worker._on_model_loading_finished()
         assert status.loading == [(LoadingModel.ASR, True), (LoadingModel.ASR, False)]
+    finally:
+        daemon.stop()
+
+
+def test_dictation_loads_the_speech_model_without_a_fixed_thread_count():
+    from tests.lib.transcribe.support import FakeAsrTransport
+
+    transport = FakeAsrTransport()
+    platform = _Platform()
+    platform.asr_transport = lambda: transport
+    daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
+    try:
+        daemon._worker.warmup(1)
+        (child,) = transport.spawned
+        assert child.sent == [("load", None, 1)]
     finally:
         daemon.stop()
 
@@ -853,7 +1078,7 @@ def test_stop_does_not_wait_out_a_hung_refine_warmup():
     release_warm = threading.Event()
 
     class _HungWarmupRefiner:
-        def warm(self) -> None:
+        def warm(self, *, cancelled=never_cancelled) -> None:
             warm_entered.set()
             release_warm.wait(timeout=10.0)
 
@@ -925,7 +1150,7 @@ def test_stop_bounds_the_total_wait_when_every_shutdown_join_is_wedged(monkeypat
             pass
 
     class _WedgedRefiner:
-        def warm(self) -> None:
+        def warm(self, *, cancelled=never_cancelled) -> None:
             refine_warm_release.wait(timeout=10.0)
 
         def unload(self) -> None:

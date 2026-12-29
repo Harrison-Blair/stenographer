@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from stenographer.lib.platform import current_platform
 from stenographer.lib.transcribe.decode import (
     _assemble,
     _validate_output,
@@ -232,6 +233,20 @@ def test_model_rejects_a_runaway_decode():
     model, _ = _model(_Result(" ".join(tokens), tokens, [0.25] * 40, []))
     with pytest.raises(PathologicalOutputError):
         model.transcribe(np.zeros(16000, dtype=np.float32))
+
+
+@pytest.mark.parametrize(("requested", "loaded"), [(2, 2), (None, 8)])
+def test_model_loads_with_the_requested_threads_or_the_host_count(monkeypatch, requested, loaded):
+    loads = []
+    monkeypatch.setattr(current_platform(), "physical_core_count", lambda: 16)
+    monkeypatch.setattr(
+        Model, "_load", staticmethod(lambda cpu_threads, _data_dir: loads.append(cpu_threads))
+    )
+
+    model = Model(cpu_threads=requested)
+
+    assert loads == [loaded]
+    assert model.cpu_threads == loaded
 
 
 def test_model_load_names_the_download_when_the_model_is_missing(tmp_path):

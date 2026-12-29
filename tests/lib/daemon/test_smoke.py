@@ -36,8 +36,10 @@ window. It cannot be asserted programmatically.
        Transcribing pill appears directly with the border still breathing, then
        loses the border at ready or failure. No Loading model label or amber
        loading dot may appear. If ready arrives during a longer recording, the
-       border must disappear there instead. A warm recording has no border;
-       repeat after idle unload and confirm it returns. Model loading itself must
+       amber border must disappear there instead. With refine on, a cold cleanup
+       model shows a border in the Refining colour from second 2. A recording
+       with both models warm has no border; repeat after idle unload and
+       confirm the amber border returns. Model loading itself must
        make no sound. Disable or kill the overlay and confirm recording,
        transcription, and delivery still succeed.
     9. Press KEY_RIGHTALT once and release it. Confirm the pill animates and

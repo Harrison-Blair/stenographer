@@ -201,6 +201,29 @@ def test_rows_with_retired_capture_metrics_still_load_report_and_export(tmp_path
     assert rows[0]["original_copy_ms"] == "2.5"
 
 
+def test_older_records_with_gpu_numbers_still_load_report_and_export(tmp_path):
+    gpu = {
+        "gpu_utilization_percent_avg": 16.0,
+        "gpu_memory_used_bytes_max": 3072,
+        "gpu_utilization_samples": 4,
+        "gpu_memory_samples": 4,
+    }
+    store = Store(tmp_path / "analytics.db")
+    store.write_checkpoint(checkpoint("run:old", phase="terminal", outcome="delivered", **gpu))
+    store.write_checkpoint(checkpoint("run:new", phase="terminal", outcome="delivered", words=3))
+
+    assert {record["id"]: record["metrics"] for record in store.records()} == {
+        "run:old": gpu,
+        "run:new": {"words": 3},
+    }
+    assert store.report()["metrics"]["gpu_utilization_percent_avg"]["average"] == 16.0
+    exported = {record["id"]: record for record in json.loads(store.export_json())["records"]}
+    assert exported["run:old"]["metrics"] == gpu
+    rows = {row["id"]: row for row in csv.DictReader(io.StringIO(store.export_csv()))}
+    assert {name: float(rows["run:old"][name]) for name in gpu} == gpu
+    assert {rows["run:new"][name] for name in gpu} == {""}
+
+
 def test_unfinished_work_requires_liveness_evidence_and_survives_reopen(tmp_path):
     path = tmp_path / "analytics.db"
     Store(path).write_checkpoint(checkpoint(recognized_words=7))
@@ -283,7 +306,6 @@ def test_resource_summary_distinguishes_unavailable_values_from_zero():
             "cpu_seconds": 5.0,
             "resident_bytes": 100,
             "host_cpu_percent": 0,
-            "gpu_utilization_percent": None,
         },
         observed_at=10,
     )
@@ -294,8 +316,9 @@ def test_resource_summary_distinguishes_unavailable_values_from_zero():
     assert result["app_cpu_s"] == 0.25
     assert result["app_rss_bytes_max"] == 200
     assert result["host_cpu_percent_avg"] == 50
-    assert result["gpu_utilization_samples"] == 0
-    assert "gpu_utilization_percent_avg" not in result
+    assert result["host_memory_samples"] == 0
+    assert "host_memory_used_bytes_max" not in result
+    assert not any("gpu" in name for name in result)
     assert result["resource_coverage"] == pytest.approx(2 / 3)
 
 
@@ -328,10 +351,12 @@ def test_resource_boundary_observations_cannot_hide_missed_intervals():
     for _ in range(5):
         summary.observe({"resident_bytes": 200}, observed_at=10.1)
     assert summary.metrics(12)["resource_coverage"] == 0.2
-    summary.observe({"cpu_seconds": 7, "reasons": {"gpu": "gpu_probe_failed"}}, observed_at=12)
+    summary.observe(
+        {"cpu_seconds": 7, "reasons": {"host": "host_probe_unavailable"}}, observed_at=12
+    )
     assert "app_cpu_s" not in summary.metrics(12)
     assert summary.metrics(12)["app_cpu_samples"] == 1
-    assert summary.context() == {"resource_availability": "gpu:gpu_probe_failed"}
+    assert summary.context() == {"resource_availability": "host:host_probe_unavailable"}
 
 
 @pytest.mark.parametrize("outcome", ["cancelled", "copy_failed", "chord_failed"])

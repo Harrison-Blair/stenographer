@@ -15,6 +15,7 @@ here opens a socket and nothing sleeps for a fixed duration.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 
 import pytest
@@ -111,6 +112,65 @@ def _in_thread(target) -> threading.Thread:
     thread = threading.Thread(target=target, daemon=True)
     thread.start()
     return thread
+
+
+def test_a_refine_during_a_background_load_waits_for_it_and_is_cleaned(transport):
+    """Ollama lists a model only once its load has ended, and answers a second
+    load request together with the first."""
+    refiner = _refiner()
+    transport.loaded = False
+    transport.block_warm = True
+    delivered: list[str] = []
+    warming = _in_thread(refiner.warm)
+    refining = _in_thread(lambda: delivered.append(refiner.refine(SPOKEN)))
+    assert transport.warms_entered.acquire(timeout=_DEADLINE)
+    assert transport.warms_entered.acquire(timeout=_DEADLINE)
+    assert not transport.chat_entered.is_set()
+
+    transport.warm_release.set()
+    warming.join(timeout=_DEADLINE)
+    refining.join(timeout=_DEADLINE)
+
+    assert transport.residency.count("warm") == 2
+    assert transport.residency.count("chat") == 1
+    assert delivered == [CLEANED]
+    assert refiner.last_result.outcome == OUTCOME_APPLIED
+
+
+def test_unload_does_not_wait_for_a_background_load_and_the_model_is_released_after_it(transport):
+    refiner = _refiner()
+    transport.loaded = False
+    transport.block_warm = True
+    warming = _in_thread(refiner.warm)
+    assert transport.warm_entered.wait(timeout=_DEADLINE)
+
+    stopping = _in_thread(refiner.unload)
+    stopping.join(timeout=_DEADLINE / 2)
+    assert not stopping.is_alive()
+    assert transport.residency == ["unload"]
+
+    transport.warm_release.set()
+    warming.join(timeout=_DEADLINE)
+    assert not warming.is_alive()
+    assert transport.residency == ["unload", "warm", "unload"]
+
+
+def test_a_stop_during_the_check_of_a_warm_up_sends_no_load_and_no_warning(
+    transport, monkeypatch, caplog
+):
+    refiner = _refiner()
+
+    def stop_during_probe(host, model):
+        refiner.unload()
+        return False
+
+    monkeypatch.setattr(ollama_refiner, "is_model_loaded", stop_during_probe)
+
+    with caplog.at_level(logging.WARNING, logger="stenographer.lib.refine"):
+        assert refiner.warm() is False
+
+    assert "warm" not in transport.journal
+    assert caplog.messages == []
 
 
 def test_a_chat_in_flight_when_shutdown_begins_cannot_leave_the_model_resident(transport):

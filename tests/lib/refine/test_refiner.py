@@ -169,8 +169,22 @@ def test_a_failed_load_still_reports_finished(transport):
     assert events == ["loading", "finished"]
 
 
+def test_warming_a_resident_model_sends_no_load_and_reports_no_loading(transport):
+    events: list[str] = []
+    refiner = _refiner(
+        on_model_loading=lambda: events.append("loading"),
+        on_model_loading_finished=lambda: events.append("finished"),
+    )
+
+    assert refiner.warm() is True
+
+    assert transport["warm_calls"] == []
+    assert events == []
+
+
 @pytest.mark.parametrize("warm_raise", [None, RefineTransportError("ollama could not be reached")])
-def test_the_startup_warm_reports_loading_and_finished(transport, warm_raise):
+def test_warming_a_cold_model_loads_it_once_and_reports_loading_and_finished(transport, warm_raise):
+    transport["loaded"] = False
     transport["warm_raise"] = warm_raise
     events: list[str] = []
     refiner = _refiner(
@@ -180,6 +194,8 @@ def test_the_startup_warm_reports_loading_and_finished(transport, warm_raise):
 
     result = refiner.warm()
 
+    (warm,) = transport["warm_calls"]
+    assert warm["timeout"] == pytest.approx(120.0)
     assert events == ["loading", "finished"]
     assert result is (warm_raise is None)
 

@@ -133,8 +133,10 @@ class FakeFilesPlatform:
         self._data_dir = data_dir
         self._process = process
         self.diarizer = diarizer if diarizer is not None else FakeDiarizer()
+        self.diarizer_options = []
 
-    def speaker_diarizer(self):
+    def speaker_diarizer(self, **options):
+        self.diarizer_options.append(options)
         return self.diarizer
 
     def data_dir(self, _env, _home):
@@ -388,6 +390,18 @@ def test_a_separated_job_runs_the_speaker_pass_before_it_transcribes(tmp_path):
         assert {line.speaker_id for line in job.progress.completed_lines} == {"speaker-1"}
     finally:
         release.set()
+        engine.close()
+
+
+def test_a_file_job_asks_for_the_default_speech_and_speaker_threads(tmp_path):
+    process = _file_asr_process()
+    engine = _engine(tmp_path, process)
+    job = engine.submit(_audio(tmp_path / "speakers.wav"), diarize=True)
+    try:
+        _wait_for(job, "completed")
+        assert process.sent[0] == ("load", None, None)
+        assert engine._platform.diarizer_options == [{}]
+    finally:
         engine.close()
 
 

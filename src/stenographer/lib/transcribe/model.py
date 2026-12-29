@@ -40,10 +40,12 @@ class Model:
         *,
         recognizer: object | None = None,
         data_dir: Path | None = None,
+        cpu_threads: int | None = None,
     ) -> None:
         from stenographer.lib.platform import current_platform
 
-        cpu_threads = resolve_cpu_threads(current_platform().physical_core_count())
+        if cpu_threads is None:
+            cpu_threads = resolve_cpu_threads(current_platform().physical_core_count())
         started = time.monotonic()
         self._impl = recognizer if recognizer is not None else self._load(cpu_threads, data_dir)
         self.cpu_threads = cpu_threads

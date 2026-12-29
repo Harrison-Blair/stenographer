@@ -16,6 +16,7 @@ import pytest
 
 from stenographer.lib.platform.host_guidance import HostGuidance
 from stenographer.lib.platform.host_probe import HostProbe
+from stenographer.lib.platform.linux import nemo_diarizer as nemo_diarizer_module
 from stenographer.lib.platform.linux.cues import LinuxCuePlayer
 from stenographer.lib.platform.linux.evdev_key_table import EvdevKeyTable
 from stenographer.lib.platform.linux.hotkey import EvdevHotkeyListener
@@ -24,6 +25,7 @@ from stenographer.lib.platform.linux.notify import NotifySendNotifier
 from stenographer.lib.platform.linux.provider import LinuxPlatform
 from stenographer.lib.platform.linux.uinput import UinputKeyboard
 from stenographer.lib.platform.multiprocessing_asr_transport import MultiprocessingAsrTransport
+from tests.lib.platform.linux.slow_diarizer_child import LOG_ENV, threads_child
 
 
 def test_provider_speaks_the_evdev_key_vocabulary():
@@ -90,6 +92,23 @@ def test_provider_builds_process_and_lifecycle_services():
     # Not acquired here: this is the daemon's real runtime lock path, and a
     # unit test must never contend with a running daemon for it.
     assert lock._path.name == "stenographer.lock"
+
+
+@pytest.mark.parametrize(("options", "threads"), [({"threads": 2}, "2"), ({}, "4")])
+def test_provider_gives_the_thread_count_to_the_speaker_helper(
+    tmp_path, monkeypatch, options, threads
+):
+    log = tmp_path / "helper.log"
+    monkeypatch.setenv(LOG_ENV, str(log))
+    monkeypatch.setattr(nemo_diarizer_module, "host_unavailable_reason", lambda: None)
+    diarizer = LinuxPlatform().speaker_diarizer(**options)
+    # The stand-in helper has the real protocol without the native library.
+    diarizer._child = threads_child
+    try:
+        diarizer.open_live("mic")
+        assert log.read_text() == threads
+    finally:
+        diarizer.close()
 
 
 def test_provider_answers_the_host_probes_for_real():

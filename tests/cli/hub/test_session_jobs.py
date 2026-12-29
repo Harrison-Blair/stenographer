@@ -28,6 +28,7 @@ from stenographer.lib.sessions.errors import SessionSourceError, StaleRevisionEr
 from stenographer.lib.sessions.jobs import SessionJobs
 from stenographer.lib.transcribe.results import TranscriptionResult
 from tests.lib.platform.support import NullProcessCounters
+from tests.lib.transcribe.support import FakeAsrTransport
 
 ONE_SPEAKER = (SpeakerSegment(0, 0.0, 1e9),)
 
@@ -66,14 +67,17 @@ class FakePlatform:
     def __init__(self, data_dir, diarizer=None):
         self._data_dir = data_dir
         self.diarizer = diarizer if diarizer is not None else FakeDiarizer()
+        self.diarizer_options = []
+        self.transport = FakeAsrTransport()
 
     def data_dir(self, _env, _home):
         return self._data_dir
 
     def asr_transport(self):
-        return "fake-transport"
+        return self.transport
 
-    def speaker_diarizer(self):
+    def speaker_diarizer(self, **options):
+        self.diarizer_options.append(options)
         return self.diarizer
 
     def process_counters(self):
@@ -272,7 +276,7 @@ def test_retranscribe_uses_current_asr_and_saves_new_text_revision(tmp_path):
     # Each source has a speaker pass; its lines are decoded with that pass.
     assert [line.label for line in detail.lines] == ["Speaker 1", "Room 1"]
     assert sorted(line.text for line in detail.lines) == ["new phrase 1", "new phrase 2"]
-    assert worker_configs == [(config.asr, "fake-transport")]
+    assert worker_configs == [(config.asr, platform.transport)]
     assert workers[0].calls == 2
     assert workers[0].closed
     assert (session / "transcript.jsonl").is_file()
@@ -464,6 +468,18 @@ def _file_session(sessions_root: Path, tmp_path: Path) -> str:
             TranscriptLine(1.5, 2.5, "", "file", "speaker-2", "Speaker 2", "bravo"),
         ],
     )
+
+
+def test_a_library_job_asks_for_the_default_speech_and_speaker_threads(tmp_path):
+    sessions_root = tmp_path / "sessions"
+    session = _write_session(sessions_root)
+    platform = FakePlatform(tmp_path)
+
+    SessionJobs(SessionStore(sessions_root), Config.defaults(), platform).retranscribe(session.name)
+
+    [child] = platform.transport.spawned
+    assert child.sent[0] == ("load", None, None)
+    assert platform.diarizer_options == [{}]
 
 
 def test_retranscribe_file_session_decodes_its_source_and_saves_a_revision(tmp_path):

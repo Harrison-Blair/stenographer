@@ -39,7 +39,7 @@ TIMEOUT_BASE_SECONDS = 10.0
 #: Marginal part: roughly the decode cost of one more spoken word.
 TIMEOUT_PER_WORD_SECONDS = 0.06
 
-#: How long one utterance may wait for a model that is not resident to load.
+#: How long one load of a model that is not resident may take.
 #: The reply budget above assumes a warm model; a cold load is paged in from
 #: disk and can take far longer than any reply, so it gets its own budget and
 #: the reply budget starts only once the model is up.
@@ -111,8 +111,10 @@ class OllamaRefiner:
 
         return count_words(text) >= self._min_words
 
-    def warm(self) -> bool:
-        """Resident the model ahead of the first utterance. Never raises.
+    def warm(self, *, cancelled: Callable[[], bool] = never_cancelled) -> bool:
+        """Load the model ahead of the reply, unless it is resident. Never raises.
+
+        *cancelled* is asked between the residency check and the load.
 
         Declines outright once :meth:`unload` has run: a warm-up that started
         after the shutdown gate closed would page the model straight back in.
@@ -120,16 +122,15 @@ class OllamaRefiner:
 
         if not self._claim():
             return False
-        self._notify(self._on_model_loading, "loading")
         try:
-            warm_model(self._host, self._model, keep_alive=self._keep_alive)
+            self._ensure_loaded(cancelled)
+        except RefineCancelledError:
+            return False
         except Exception as exc:
             log_failure(log, logging.WARNING, "refine: warm_failed", exc, safe=True)
             return False
         finally:
-            self._notify(self._on_model_loading_finished, "finished")
             self._release()
-        log.info(fmt_event("refine", "warm", model=self._model, keep_alive=self._keep_alive))
         return True
 
     def unload(self) -> None:
