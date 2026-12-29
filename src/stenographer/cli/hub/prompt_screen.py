@@ -11,7 +11,7 @@ from stenographer.cli.hub.widgets.dialog import fit_dialog
 
 class PromptScreen[Result](ModalScreen[Result]):
     PROMPT_CSS = """
-    QuitConfirm, ConfigPrompt {
+    QuitConfirm, ConfigPrompt, CancelingFiles {
         align: center middle;
         background: transparent;
     }

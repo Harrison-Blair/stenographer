@@ -13,7 +13,7 @@ from textual.widgets import Input, Static
 
 from stenographer.cli.hub.dialogs import QuitConfirm
 from stenographer.cli.hub.doctor_view import DoctorCheck, DoctorReport
-from tests.cli.hub.support import make_app
+from tests.cli.hub.support import _screen_text, make_app
 
 
 class FakeServices:
@@ -121,7 +121,6 @@ async def test_pilot_quit_asks_before_saving_a_recording(tmp_path):
     [
         (None, "start", "Starting recording...", "2", "library"),
         ("recording", "stop", "Saving recording...", "2", "library"),
-        ("files_running", "cancel", "Canceling the file job...", "3", "settings"),
     ],
 )
 async def test_pilot_slow_work_keeps_hub_responsive(
@@ -313,3 +312,58 @@ async def test_pilot_quit_asks_before_cancelling_a_files_job(tmp_path):
         await pilot.click("#confirm-quit")
         assert services.actions == ["cancel-files"]
         assert not services.files_running
+
+
+async def test_pilot_the_hub_takes_no_input_while_it_cancels_the_file_job(tmp_path):
+    services = FakeServices()
+    services.files_running = True
+    services.cancel_entered, services.cancel_release = threading.Event(), threading.Event()
+    app = make_app(tmp_path, services)
+    async with app.run_test() as pilot:
+        await pilot.press("q")
+        await pilot.press("y")
+        try:
+            assert await asyncio.to_thread(services.cancel_entered.wait, 1)
+            await pilot.pause()
+            covering = app.screen
+            assert covering.is_modal
+            assert "Canceling the file job..." in _screen_text(app)
+            await pilot.press("3", "2", "space", "question_mark", "escape", "enter")
+            await pilot.press("q", "ctrl+c", "ctrl+q")
+            await pilot.click(offset=(2, 1))
+            await pilot.pause()
+            assert app.screen is covering
+            assert app.current_mode == "record"
+            assert services.actions == ["cancel-files"]
+        finally:
+            services.cancel_release.set()
+        for _ in range(100):
+            if not app.is_running:
+                break
+            await pilot.pause(0.02)
+        assert not app.is_running
+
+
+async def test_pilot_a_file_job_that_cannot_cancel_keeps_the_hub_open(tmp_path):
+    services = FakeServices()
+    services.files_running = True
+
+    def refuse():
+        raise OSError("the worker does not answer")
+
+    services.cancel_files = refuse
+    app = make_app(tmp_path, services)
+    async with app.run_test() as pilot:
+        await pilot.press("q")
+        await pilot.press("y")
+        for _ in range(100):
+            if app._notifications:
+                break
+            await pilot.pause(0.02)
+        await pilot.pause()
+        [notice] = app._notifications
+        assert notice.message == "Could not cancel the file job: the worker does not answer"
+        assert app.is_running
+        await pilot.press("3")
+        assert app.current_mode == "settings"
+        assert app.screen is app.settings_screen

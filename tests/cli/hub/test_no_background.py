@@ -14,7 +14,7 @@ from textual.widgets import Input, Static
 from stenographer.cli.hub.app import HubApp
 from stenographer.cli.hub.config_dialog import ConfigPrompt
 from stenographer.cli.hub.config_view import ConfigEditor
-from stenographer.cli.hub.dialogs import QuitConfirm
+from stenographer.cli.hub.dialogs import CancelingFiles, QuitConfirm
 from stenographer.cli.hub.doctor_view import DoctorCheck, DoctorReport
 from stenographer.cli.hub.rename_dialog import RenameDialog
 from stenographer.cli.hub.widgets.help_overlay import HelpOverlay
@@ -142,10 +142,15 @@ async def test_hub_sections_and_dialogs_do_not_paint_backgrounds(tmp_path):
         _painted_backgrounds(app, "Quit dialog", errors)
         await pilot.press("escape")
 
-        app.push_screen(ConfigPrompt("Save the changes?", choices=(("Stay", "stay"),)))
+        app.push_screen(ConfigPrompt("Save the changes?"))
         await pilot.pause()
         _painted_backgrounds(app, "Config dialog", errors)
         await pilot.press("escape")
+
+        app.push_screen(CancelingFiles())
+        await pilot.pause()
+        _painted_backgrounds(app, "Canceling dialog", errors)
+        app.pop_screen()
 
         app.push_screen(RenameDialog(FakeSession.speakers, {"speaker-1": "#5fd7ff"}))
         await pilot.pause()

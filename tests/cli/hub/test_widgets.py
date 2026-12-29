@@ -211,8 +211,7 @@ def test_widget_dialog_marks_the_focused_button_with_a_glyph(dialog):
                 app.push_screen(QuitConfirm("Quit now?", confirm="Quit", cancel="Stay"))
                 labels = ("[n] Stay", "[y] Quit")
             else:
-                choices = (("Save", "save"), ("Discard", "discard"), ("Stay", "stay"))
-                app.push_screen(ConfigPrompt("Unsaved?", choices=choices))
+                app.push_screen(ConfigPrompt("Unsaved?"))
                 labels = ("[s] Save", "[d] Discard", "[esc] Stay")
             await pilot.pause()
             text = "\n".join(_plain_rows(app))

@@ -123,7 +123,8 @@ still runs. If a recording cannot save, or a restart fails after you press the
 quit key, the hub stays open with the reason; quit again to close it. If you
 change a setting or start new work during the wait, the hub asks again before it
 closes; it also stays open for a dialog that you opened. The hub cancels the file
-job last, so the job goes on if the hub stays open for one of these reasons. A
+job last, so the job goes on if the hub stays open for one of these reasons.
+During this cancel the hub shows `Canceling the file job...` and takes no input. A
 cancelled file job does not leave a partial output file. If the file job cannot
 cancel, a notice shows the error and the hub stays open. If a start, stop, or
 save operation is still in progress, wait for its status to finish before you
@@ -709,7 +710,9 @@ unsaved change of Settings; `escape` cancels.
 | `ctrl+s` | Save changes and keep a timestamped backup. |
 
 Settings apply to new sessions and jobs. Recordings that run and file jobs that
-you already submitted keep their settings.
+you already submitted keep their settings. An automatic title uses the cleanup
+settings that are saved when it is made, also for a recording that began before
+the save.
 
 After a save that changes a setting of dictation, the hub restarts the dictation
 service if it runs, failed to start, or is trying to start again, and shows
