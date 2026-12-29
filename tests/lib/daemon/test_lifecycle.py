@@ -58,7 +58,7 @@ def test_build_wires_collaborators_lazily():
         daemon.stop()
 
 
-@pytest.mark.parametrize("field", ["binding", "general_binding", "cancel_binding"])
+@pytest.mark.parametrize("field", ["binding", "cancel_binding"])
 def test_build_identifies_invalid_binding_setting(field):
     from stenographer.lib.hotkey.errors import BindingError
 
@@ -68,19 +68,34 @@ def test_build_identifies_invalid_binding_setting(field):
         Daemon.build(cfg, clipboard_backend="wl-copy", platform=_Platform())
 
 
-def test_a_busy_press_of_the_other_binding_holds_the_paste_until_released():
-    # Hybrid default: Agent = Right Ctrl, General = Right Alt. After a stop the
-    # pipeline is busy; holding Right Alt then is refused by the daemon, and a
-    # paste now would send Alt+Ctrl+V. The daemon's own deliverer must wait on
-    # the real tracker it was wired to. Busy stands in for transcription so
-    # nothing records.
+def test_only_right_alt_starts_a_recording_by_default():
     platform = _TrackerPlatform()
     daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
     try:
         tracker = platform.listener
-        (general_key,) = tracker._bindings["general"]
+        right_ctrl, right_alt = 97, 100
+        tracker._key_event(1, right_ctrl, 1)
+        tracker._key_event(1, right_ctrl, 0)
+        assert daemon._recording is False
+
+        tracker._key_event(1, right_alt, 1)
+        assert daemon._recording is True
+    finally:
+        daemon.stop()
+
+
+def test_a_busy_press_of_the_dictation_key_holds_the_paste_until_released():
+    # After a stop the pipeline is busy; holding Right Alt then is refused by the
+    # daemon, and a paste now would send Alt+Ctrl+V. The daemon's own deliverer
+    # must wait on the real tracker it was wired to. Busy stands in for
+    # transcription so nothing records.
+    platform = _TrackerPlatform()
+    daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
+    try:
+        tracker = platform.listener
+        (key,) = tracker._binding
         daemon._busy = True
-        tracker._key_event(1, general_key, 1)
+        tracker._key_event(1, key, 1)
         assert daemon._recording is False
 
         delivery = threading.Thread(target=daemon._deliverer.deliver, args=("x",))
@@ -89,7 +104,7 @@ def test_a_busy_press_of_the_other_binding_holds_the_paste_until_released():
         assert delivery.is_alive()
         assert platform.injector.chords == 0
 
-        tracker._key_event(1, general_key, 0)
+        tracker._key_event(1, key, 0)
         delivery.join(timeout=1.0)
         assert not delivery.is_alive()
         assert platform.injector.chords == 1
@@ -102,7 +117,7 @@ def test_a_stale_max_duration_timer_cannot_stop_the_next_utterance():
     # 1 that reaches the lock only after utterance 2 has started must do
     # nothing. Seen to FAIL against ``_on_max_duration`` ignoring its argument.
     result = TranscriptionResult(text="one", duration_seconds=1.0)
-    daemon = _daemon(result=result, mode="toggle")
+    daemon = _daemon(result=result)
     try:
         _run_utterance(daemon)
         daemon.on_key_down()
@@ -272,89 +287,71 @@ def test_cancel_while_idle_is_ignored(daemon_logs):
     assert "hotkey: cancel_ignored" in daemon_logs.text
 
 
-def test_a_hybrid_tap_latches_until_the_next_press_whose_release_is_ignored(daemon_logs):
-    # Seen to FAIL against a release handler that always stops: the recording
-    # was already over before the second press, which then started utt=2. The
-    # stopping press's own release must decide nothing — seen to FAIL against a
-    # handler without the recording gate, which never logged the ignored line.
-    daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0), mode="hybrid")
+def test_one_press_starts_release_does_nothing_and_the_next_press_stops():
+    platform = _TrackerPlatform()
+    daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
     try:
-        daemon.on_toggle_press()
-        daemon.on_hybrid_release()
+        tracker = platform.listener
+        (key,) = tracker._binding
+        tracker._key_event(1, key, 1)
+        assert daemon._recording is True
+        daemon._record.started_at -= 5.0  # a long hold
+        tracker._key_event(1, key, 0)
         assert daemon._recording is True
 
-        daemon.on_toggle_press()
+        tracker._key_event(1, key, 1)
         assert daemon._recording is False
-        daemon.on_hybrid_release()
-        thread = daemon._pipeline_thread
-        assert thread is not None
-        thread.join(timeout=10.0)
+        _join_pipeline(daemon)
+        tracker._key_event(1, key, 0)
+        assert daemon._recording is False
+        assert daemon._utterance_id == 1
     finally:
         daemon.stop()
 
-    assert daemon._utterance_id == 1
-    line = _summary(daemon_logs)
-    assert "mode=hybrid" in line
-    assert "outcome=DELIVERED" in line
-    assert "hotkey: hybrid_release action=latch" in daemon_logs.text
-    assert "hotkey: hybrid_release_ignored reason=not_recording" in daemon_logs.text
 
-
-def test_a_hybrid_hold_stops_on_release(daemon_logs):
-    # Seen to FAIL against a release handler that always latches: the recording
-    # survived the release and only stop() closed it, as CANCELLED.
-    daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0), mode="hybrid")
+def test_every_start_arms_the_timer_that_ends_the_recording(monkeypatch, daemon_logs):
+    monkeypatch.setattr("stenographer.lib.daemon.daemon.MAX_RECORDING_SECONDS", 0.05)
+    platform = _TrackerPlatform()
+    daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
     try:
-        daemon.on_toggle_press()
-        daemon._record.started_at -= 1.0
-        daemon.on_hybrid_release()
-        assert daemon._recording is False
-        thread = daemon._pipeline_thread
-        assert thread is not None
-        thread.join(timeout=10.0)
+        tracker = platform.listener
+        (key,) = tracker._binding
+        tracker._key_event(1, key, 1)  # the key stays down
+        deadline = time.monotonic() + 5
+        while daemon._recording:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        _join_pipeline(daemon)
     finally:
         daemon.stop()
 
-    assert "outcome=DELIVERED" in _summary(daemon_logs)
-    assert "hotkey: hybrid_release action=stop" in daemon_logs.text
+    assert "recorder: max_duration_stop" in daemon_logs.text
 
 
-def test_only_a_latched_hybrid_recording_arms_the_max_duration_timer():
-    # The cap runs from the PRESS in every mode, so the latch arms the timer for
-    # what is left of the window. Seen to FAIL against arming at the press, not
-    # arming at all, and arming for a flat 600 seconds (the fixed cap).
-    daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0), mode="hybrid")
+def test_the_max_duration_timer_counts_from_the_press(monkeypatch):
+    platform = _TrackerPlatform()
+    daemon = Daemon.build(_no_network_cfg(), clipboard_backend="wl-copy", platform=platform)
     try:
+        start = daemon._recorder.start
+
+        def slow_start(**kwargs):
+            time.sleep(0.2)
+            start(**kwargs)
+
+        monkeypatch.setattr(daemon._recorder, "start", slow_start)
         daemon.on_toggle_press()
-        assert daemon._max_timer is None
-
-        daemon._record.started_at -= 0.3
-        daemon.on_hybrid_release()
-        assert daemon._recording is True
-        assert daemon._max_timer is not None
-        assert daemon._max_timer.interval == pytest.approx(600 - 0.3, abs=0.05)
-
-        daemon._on_max_duration(daemon._utterance_id)
-        assert daemon._recording is False
-        thread = daemon._pipeline_thread
-        assert thread is not None
-        thread.join(timeout=10.0)
+        assert 599.0 < daemon._max_timer.interval <= 599.8
     finally:
         daemon.stop()
 
 
-def test_stop_closes_a_latched_hybrid_recording_as_cancelled(daemon_logs):
-    # A latched recording has no key held to end it, so shutdown owes it the one
-    # summary line. Seen to FAIL against a stop() that took no record.
-    daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0), mode="hybrid")
+def test_stop_closes_a_recording_whose_key_was_released_as_cancelled(daemon_logs):
+    # No key is held to end the recording, so shutdown owes it the one summary line.
+    daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0))
     daemon.on_toggle_press()
-    daemon.on_hybrid_release()
-    assert daemon._recording is True
     daemon.stop()
 
-    line = _summary(daemon_logs)
-    assert "outcome=CANCELLED" in line
-    assert "mode=hybrid" in line
+    assert "outcome=CANCELLED" in _summary(daemon_logs)
     assert _current_stamp() == ""
 
 
@@ -495,7 +492,7 @@ def test_refine_loading_publish_happens_while_the_open_load_counter_is_locked():
     seen_locked: list[bool] = []
 
     class _LockCheckingStatus:
-        def publish(self, state, profile=None):
+        def publish(self, state):
             return 0
 
         def loading_activity(self, model, active):
@@ -718,7 +715,7 @@ def test_run_starts_the_listener_and_returns_once_stop_is_requested(daemon_logs)
 
 
 def test_a_toggle_press_during_transcription_is_counted_and_refused(daemon_logs):
-    daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0), mode="toggle")
+    daemon = _daemon(result=TranscriptionResult(text="one", duration_seconds=1.0))
     worker = daemon._worker
     worker.block_transcribe = True
     try:
@@ -784,7 +781,7 @@ def test_stop_waits_for_an_in_flight_refine_before_unloading_the_model():
         def last_result(self):
             return None
 
-        def refine(self, text: str, *, profile, cancelled=never_cancelled) -> str:
+        def refine(self, text: str, *, cancelled=never_cancelled) -> str:
             order.append("refine")
             refine_entered.set()
             hold_refine.wait(timeout=5.0)
@@ -1094,9 +1091,8 @@ def test_a_press_and_release_during_a_failed_captures_end_start_nothing(daemon_l
     daemon._recorder = Recorder(capture_factory=lambda: capture, device=None, max_seconds=60)
     tracker = ChordTracker(
         lock=threading.RLock(),
-        bindings={"agent": frozenset({1})},
-        on_binding_start=lambda _name: daemon.on_key_down(),
-        on_binding_stop=lambda _name: daemon.on_key_up(),
+        binding=frozenset({1}),
+        on_binding_start=daemon.on_key_down,
     )
     tracker._held_by_device[1] = set()
     try:

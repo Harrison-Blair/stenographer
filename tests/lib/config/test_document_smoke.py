@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Opt-in filesystem checks for setup's durable config persistence."""
+"""Opt-in filesystem checks for durable config persistence."""
 
 from __future__ import annotations
 

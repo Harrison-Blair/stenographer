@@ -13,15 +13,15 @@ from tests.cli.hub.support import _config_path, _fields, _layout_problems
 
 FAIL = "\N{MULTIPLICATION SIGN}"
 PAGE = (
-    ("KEYS", ("Agent key", "General key", "Cancel key", "Hotkey mode")),
+    ("KEYS", ("Dictation key", "Cancel key")),
     ("AUDIO", ("Microphone", "Volume", "Sound pack", "Overlay")),
-    ("TEXT", ("Vocabulary", "Copy original", "Restore clipboard")),
+    ("TEXT", ("Vocabulary", "Restore clipboard")),
     ("REFINE", ("Refine", "Host", "Model")),
     ("RECORDING", ("Echo filter", "Meter floor dBFS")),
     ("SYSTEM", ("Usage history", "Idle unload")),
 )
 SIZES = [(150, 45), (120, 35), (100, 30), (80, 24), (60, 16)]
-SHIFTED = default_toml().replace('binding = "KEY_RIGHTCTRL"', 'binding = "KEY_RIGHTSHIFT"', 1)
+SHIFTED = default_toml().replace('binding = "KEY_RIGHTALT"', 'binding = "KEY_RIGHTSHIFT"', 1)
 
 
 class IdleServices:
@@ -93,7 +93,7 @@ async def test_settings_leaves_a_line_between_groups_except_when_narrow(tmp_path
     async with app.run_test(size=size) as pilot:
         await _open(pilot)
         screen = app.settings_screen
-        last_key_row = next(f for f in _fields(app) if f.label == "Hotkey mode")
+        last_key_row = next(f for f in _fields(app) if f.label == "Cancel key")
         audio = screen.query_one(".group-audio")
         assert audio.virtual_region.y == last_key_row.virtual_region.bottom + gap
 
@@ -142,8 +142,8 @@ async def test_message_line_shows_the_default_of_the_selected_row_not_the_row(tm
     app = _app(tmp_path, SHIFTED)
     async with app.run_test(size=(120, 35)) as pilot:
         await _open(pilot)
-        assert "default KEY_RIGHTCTRL" in _message(app)
-        row, _col = _find(app, "Agent key")
+        assert "default KEY_RIGHTALT" in _message(app)
+        row, _col = _find(app, "Dictation key")
         assert "default" not in _lines(app)[row]
         await pilot.press("down")
         await pilot.pause()

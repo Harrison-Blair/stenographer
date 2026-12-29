@@ -45,7 +45,7 @@
       </div>
 
       <div class="stage" id="stage" data-state="hidden" data-loading="0" aria-label="The lifecycle pill you will see on screen, cycling through its states">
-      <div class="hint"><kbd>Right Ctrl</kbd> Agent · <kbd>Right Alt</kbd> General · <kbd>Escape</kbd> cancels</div>
+      <div class="hint"><kbd>Right Alt</kbd> dictates · <kbd>Escape</kbd> cancels</div>
         <div class="pill">
           <span class="ring"></span>
           <span class="pi" role="img" aria-label="quill"></span>
@@ -60,9 +60,9 @@
     <section class="states" id="states" aria-label="What the pill is telling you">
       <div class="st" data-for="recording"><i class="sw rec"></i><b>Recording</b><p>The pill opens under your pointer on Hyprland, or at bottom center elsewhere, while 18 bars follow your microphone.</p></div>
       <div class="st" data-for="transcribing"><i class="sw asr"></i><b>Transcribing</b><p>Underdog Bark 3.0 Pro is turning your speech into English text, on your CPU.</p></div>
-      <div class="st" data-for="refining"><i class="sw refine"></i><b>Refining</b><p>Agent rewrites jumbled requests into concise instructions; General performs ordinary transcript cleanup. The pill briefly reports Applied, Skipped, or Fallback.</p></div>
+      <div class="st" data-for="refining"><i class="sw refine"></i><b>Refining</b><p>A local model removes fillers and applies your self-corrections. The pill briefly reports Applied, Skipped, or Fallback.</p></div>
       <div class="st" data-for="delivering"><i class="sw deliver"></i><b>Delivering</b><p>Your clipboard has the text. A paste chord is landing at your cursor.</p></div>
-      <div class="st" data-for="applied"><i class="sw applied"></i><b>Applied</b><p>The selected profile was applied. Skipped and Fallback use the same brief, transcript-free result.</p></div>
+      <div class="st" data-for="applied"><i class="sw applied"></i><b>Applied</b><p>The cleanup was applied. Skipped and Fallback use the same brief, transcript-free result.</p></div>
       <div class="st" data-for="loading"><i class="sw load"></i><b>Loading</b><p>A border breathes while a model warms up, over whatever else is showing: the amber Loading colour for speech, the Refining colour for cleanup, taking turns one breath each if both load. It always finishes its breath before it changes or goes.</p></div>
       <div class="st" data-for="cancelled"><i class="sw cancel"></i><b>Cancelled</b><p>You pressed Escape. The audio and transcript are discarded; nothing is pasted.</p></div>
       <div class="st" data-for="error"><i class="sw rec"></i><b>Error</b><p>Something failed. A desktop notification tells you what and why.</p></div>
@@ -71,13 +71,12 @@
     <section id="how" class="block">
       <h2>How it works</h2>
       <ol class="pipe">
-        <li><b>Your hotkeys</b><span>Right Ctrl selects Agent; Right Alt selects General. Both can latch or be held, and Escape cancels without pasting.</span></li>
+        <li><b>Your hotkey</b><span>Right Alt starts a dictation. Press again to stop, and Escape cancels without pasting.</span></li>
         <li><b>Your microphone</b><span>Captured through PipeWire, with a voice detector so an accidental press does not paste noise into your work.</span></li>
         <li><b>Local transcription</b><span>Underdog Bark 3.0 Pro by Conway Research runs on your CPU through sherpa-onnx. You build the model once on your machine, and only when you ask for it.</span></li>
-        <li><b>Formatting</b><span>The pronoun i is capitalized, even when surrounded by punctuation.</span></li>
         <li><b>Hotkeys</b><span>Invalid binding errors identify the affected setting.</span></li>
-        <li><b>Local refinement</b><span>One local Ollama model serves two fixed profiles. Loopback refine requests bypass environment proxies. Agent can rephrase, reorder, group ideas, and remove repetitions. Its prompt requires every distinct detail and authorization limit to survive. Agent trusts the model: it has no semantic or length-ratio checks, so names, numbers, negations, uncertainty, or authorization may change. It retains format, empty-output, truncation, and wrapper checks. General keeps its original cleanup, length, and numeral checks. Detected failures fall back to the formatted transcript.</span></li>
-        <li><b>Your clipboard</b><span>Your transcript is copied first. The paste fires only after the copy is confirmed and you have let go of the key. When Agent changes the text and <code>stenographer.delivery.copy_original</code> is enabled, the app attempts to copy the original immediately before the rewritten text. The copy is best effort, so your clipboard history can keep both.</span></li>
+        <li><b>Local refinement</b><span>One local Ollama model cleans each transcript of ten or more words. Loopback refine requests bypass environment proxies. Checks on the reply compare its length and its digits with your words; a nearby correction word, such as “no”, allows a number to disappear. The checks do not cover spelled-out numbers or meaning. Detected failures fall back to the uncleaned transcript.</span></li>
+        <li><b>Your clipboard</b><span>Your transcript is copied first. The paste fires only after the copy is confirmed. It waits up to 1.5 seconds for you to let go of the keys.</span></li>
         <li><b>Your cursor</b><span>A Shift+Insert chord through <code>uinput</code> types the text where you are working. By default, when clipboard capture and restoration are available, your previous item returns about half a second later unless you copied something newer. The <code>restore_clipboard</code> setting controls this.</span></li>
       </ol>
 
@@ -92,15 +91,16 @@
           </ul>
         </div>
         <div>
-          <h3>The network exception</h3>
-          <p>The cleanup pass is the one exception, and it runs by default. Its default host is <code>127.0.0.1</code>, so your transcript goes to a model on your own machine and no further. Point it somewhere else and your transcripts travel there — your config says so, and so does every daemon start. Turn it off in your config if you would rather skip it. While it is on, the hub also sends each saved transcript, or samples of a long one, to the same host for a session title.</p>
+          <h3>The network exceptions</h3>
+          <p>Each time you open the hub of a release build, or of a source build with a release tag in its history, it asks GitHub for the newest release tag. It sends none of your data and downloads nothing. When a newer release exists, a desktop notification gives you the command to run. The dictation service never asks.</p>
+          <p>The cleanup pass is the other exception, and it runs by default. Its default host is <code>127.0.0.1</code>, so your transcript goes to a model on your own machine and no further. Point it somewhere else and your transcripts travel there — your config says so, and so does every daemon start. Turn it off in your config if you would rather skip it. While it is on, the hub also sends each saved transcript, or samples of a long one, to the same host for a session title.</p>
         </div>
       </div>
     </section>
 
     <section id="install" class="block">
       <h2>Install</h2>
-      <p>If overlay backend imports fail, reinstall using the method below. If room noise changes during spectrum calibration, keep the room quiet and retry.</p>
+      <p>If overlay backend imports fail, reinstall using the method below.</p>
       <ol class="steps">
         <li>
           <b>Check your essentials.</b>
@@ -115,15 +115,16 @@ python3 -m venv .venv
 scripts/install.sh --no-start</code></pre>
         </li>
         <li>
-          <b>Configure it</b> and build the speech model when the wizard offers. Run <code>stenographer doctor</code> to see what you are missing and how to fix it.
-          <pre><code>~/.local/bin/stenographer setup --quick</code></pre>
+          <b>Download the models.</b> Run <code>stenographer doctor</code> to see what you are missing and how to fix it. The refine model needs Ollama.
+          <pre><code>~/.local/bin/stenographer model download --asr
+~/.local/bin/stenographer model download --refine</code></pre>
           <p>The build needs <code>python3-venv</code> once. Run <code>sudo apt install python3-venv</code> yourself, then build the model with <code>stenographer model download --asr</code>. It downloads about 1.6 GB, converts the model to int8 ONNX on your machine, and needs 10 GiB of free disk and about 10.2 GiB of RAM while it runs. On the test machine it took about 2 minutes. Speech-model settings from earlier releases stay in your config and are ignored.</p>
           <p>For clearer recognition, choose the intended input with <code>stenographer devices</code>, keep a close microphone about 10–20 cm away, and raise its level only until speech is clear without clipping. A close wired headset often beats a distant microphone.</p>
         </li>
         <li>
           <b>Start it and dictate.</b>
           <pre><code>systemctl --user start stenographer.service</code></pre>
-          <p>Use Right Ctrl for Agent or Right Alt for General. Hold either, speak, and release—or tap to latch and tap again when you are done.</p>
+          <p>Press Right Alt, speak, and press again when you are done.</p>
         </li>
       </ol>
       <p class="fine">Your configuration defaults to <code>~/.config/stenographer/config.toml</code>. Set <code>STENOGRAPHER_CONFIG</code> to choose a file, or <code>XDG_CONFIG_HOME</code> to change the default configuration directory. When you save through the CLI, your comments and any settings it does not know about are kept. Restart the service to apply your changes.</p>
@@ -134,13 +135,12 @@ scripts/install.sh --no-start</code></pre>
       <div class="tablewrap">
         <table>
           <tbody>
-            <tr><td><code>stenographer</code></td><td>Open the three-screen terminal hub when stdin and stdout are terminals; otherwise show help. Press <code>1</code> for Record, <code>2</code> for Library, <code>3</code> for Settings, and <code>?</code> for the keys of each screen. One top line shows navigation badges, the model state, and CPU and memory use. The hub works in terminals from 60&times;16; smaller terminals show the size that is needed, and a recording continues. Record has a REC panel, MIC and SYSTEM spectrum meters with a speech light, a horizontal speaker bar with talk times, and a full-width transcript in mixed or split view. Press <code>space</code> to start. Record shows an error if no input starts. <code>! PARTIAL</code> means one input failed and the other keeps recording. <code>× NO INPUT</code> means neither input is active. Press <code>enter</code> to stop and save the transcript in time order with the live speaker labels. A line ends at a pause or where the speaker changes, so each line has one speaker. The echo filter (<code>live.echo_filter</code>, default on) keeps system audio that the speakers play out of the microphone transcript. Press <code>o</code> to open the saved session in Library, <code>m</code> and <code>s</code> to toggle sources, <code>d</code> to choose the input device for this run, and <code>v</code> to switch views. Scroll with <code>up</code>/<code>down</code>, <code>pageup</code>/<code>pagedown</code>, <code>home</code>/<code>end</code>, or the mouse wheel; it follows new lines at the bottom. Library is one table of recordings, file sessions, and file jobs; <code>enter</code> opens the selected entry on the full screen and <code>escape</code> returns. Press <code>/</code> to search titles, session IDs, times (including displayed recording dates), file names, and transcripts, <code>p</code> to play, <code>e</code> to edit the title, <code>g</code> to generate a title with the refine model, <code>d</code> or <code>t</code> to re-diarize or re-transcribe, <code>x</code> to export, and <code>delete</code> to delete or cancel a job, then <code>y</code> to confirm or <code>n</code> to cancel. Press <code>n</code> to transcribe a file: the dialog browses from your home folder, including hidden folders; search with a leading dot to find hidden audio. Folder read errors show their reason. The dialog sets Separate speakers and Refine text, and queues one job that shows in the Library table at once and saves a session folder. Help and quit appear first in the footer, and long Settings values are cut with <code>…</code>. Settings has two tabs: one page of settings in six groups, and Checks; <code>●</code> marks an unsaved change, <code>ctrl+s</code> saves it with a backup, and the Vocabulary row edits the refine terms. Checks shows fix guidance and per-check test results, groups the system checks, fixes and tests the selected check, and opens the Quick setup, Models, and Defaults dialogs. Models shows whether the speech model is installed and builds it when you ask. M4A and AAC input needs the system <code>ffmpeg</code> executable. Revisions require readable, valid session metadata when <code>session.json</code> exists. See the <a href="https://github.com/Harrison-Blair/stenographer/blob/main/docs/hub.md">hub guide</a>.</td></tr>
+            <tr><td><code>stenographer</code></td><td>Open the three-screen terminal hub when stdin and stdout are terminals; otherwise show help. Press <code>1</code> for Record, <code>2</code> for Library, <code>3</code> for Settings, and <code>?</code> for the keys of each screen. One top line shows navigation badges, the model state, and CPU and memory use. The hub works in terminals from 60&times;16; smaller terminals show the size that is needed, and a recording continues. Record has a REC panel, MIC and SYSTEM spectrum meters with a speech light, a horizontal speaker bar with talk times, and a full-width transcript in mixed or split view. Press <code>space</code> to start. Record shows an error if no input starts. <code>! PARTIAL</code> means one input failed and the other keeps recording. <code>× NO INPUT</code> means neither input is active. Press <code>enter</code> to stop and save the transcript in time order with the live speaker labels. A line ends at a pause or where the speaker changes, so each line has one speaker. The echo filter (<code>live.echo_filter</code>, default on) keeps system audio that the speakers play out of the microphone transcript. If the computer loses more than 0.05 s of audio in total during a recording, Record adds a silence of that length 30 to 60 s later, also with the echo filter off, so that later line times are right. Press <code>o</code> to open the saved session in Library, <code>m</code> and <code>s</code> to toggle sources, <code>d</code> to choose the input device for this run, and <code>v</code> to switch views. Scroll with <code>up</code>/<code>down</code>, <code>pageup</code>/<code>pagedown</code>, <code>home</code>/<code>end</code>, or the mouse wheel; it follows new lines at the bottom. Library is one table of recordings, file sessions, and file jobs; <code>enter</code> opens the selected entry on the full screen and <code>escape</code> returns. Press <code>/</code> to search titles, session IDs, times (including displayed recording dates), file names, and transcripts, <code>p</code> to play, <code>e</code> to edit the title, <code>g</code> to generate a title with the refine model, <code>d</code> or <code>t</code> to re-diarize or re-transcribe, <code>x</code> to export, and <code>delete</code> to delete or cancel a job, then <code>y</code> to confirm or <code>n</code> to cancel. Press <code>n</code> to transcribe a file: the dialog browses from your home folder, including hidden folders; search with a leading dot to find hidden audio. Folder read errors show their reason. The dialog sets Separate speakers and Refine text, and queues one job that shows in the Library table at once and saves a session folder. Help and quit appear first in the footer, and long Settings values are cut with <code>…</code>. Settings has two tabs: one page of settings in six groups, and Checks; <code>●</code> marks an unsaved change, <code>ctrl+s</code> saves it with a backup, and the Vocabulary row edits the refine terms. Checks shows fix guidance and per-check test results, groups the system checks, fixes and tests the selected check, and opens the Models and Defaults dialogs. Models shows whether the speech model is installed and builds it when you ask. M4A and AAC input needs the system <code>ffmpeg</code> executable. Revisions require readable, valid session metadata when <code>session.json</code> exists. See the <a href="https://github.com/Harrison-Blair/stenographer/blob/main/docs/hub.md">hub guide</a>.</td></tr>
             <tr><td><code>stenographer run</code></td><td>Run the daemon in your terminal, in the foreground.</td></tr>
-            <tr><td><code>stenographer transcribe FILE [--raw] [--refine]</code></td><td>Transcribe one of your audio files; add <code>--raw</code> to skip formatting, or <code>--refine</code> to clean it up. If both are supplied, <code>--raw</code> skips refinement. WAV, FLAC, OGG, and MP3 files decode directly; M4A and AAC files need the system <code>ffmpeg</code> executable, as in the hub's file import.</td></tr>
+            <tr><td><code>stenographer transcribe FILE [--refine]</code></td><td>Transcribe one of your audio files; add <code>--refine</code> to clean it up. WAV, FLAC, OGG, and MP3 files decode directly; M4A and AAC files need the system <code>ffmpeg</code> executable, as in the hub's file import.</td></tr>
             <tr><td><code>stenographer model download</code></td><td>Download models explicitly. Use <code>--asr</code> or <code>--refine</code> to select them; flags can be combined. The voice-activity and speaker models ship with the app.</td></tr>
             <tr><td><code>stenographer doctor</code></td><td>Check what your system needs and print the fixes.</td></tr>
             <tr><td><code>stenographer devices</code></td><td>List your PipeWire microphones: the source name to save and its description.</td></tr>
-            <tr><td><code>stenographer setup [--quick | --default]</code></td><td>Configure everything, only the common settings, or write the annotated defaults.</td></tr>
             <tr><td><code>stenographer sounds [PACK]</code></td><td>List, preview, or pick a whole sound pack.</td></tr>
             <tr><td><code>stenographer stats</code></td><td>See hotkey dictation totals, or use <code>--source all</code> to include files; export as JSON or CSV. Collection health covers all runs.</td></tr>
             <tr><td><code>stenographer completion {bash,zsh,fish}</code></td><td>Print a completion definition for your shell.</td></tr>

@@ -49,13 +49,13 @@ async def test_settings_page_shows_values_and_rows_move(tmp_path):
         await pilot.pause()
         focused = _focused(app)
         assert app.settings_screen.tab == "settings"
-        assert focused.label == "Agent key"
-        assert focused.control.plain == "KEY_RIGHTCTRL"
+        assert focused.label == "Dictation key"
+        assert focused.control.plain == "KEY_RIGHTALT"
         assert app.screen.query_one("#tab-settings").label.plain.startswith("▶")
 
         await pilot.press("down")
-        assert app.config_editor.selected_key == "hotkey.general_binding"
-        assert _focused(app).label == "General key"
+        assert app.config_editor.selected_key == "hotkey.cancel_binding"
+        assert _focused(app).label == "Cancel key"
         await pilot.press("up", "up")
         assert app.config_editor.selected_key == "asr.idle_unload_seconds"
 
@@ -200,7 +200,7 @@ async def test_conflict_keeps_external_config_and_unsaved_draft(tmp_path):
         assert app.config_editor.config.asr.idle_unload_seconds == 5
         assert app.config_editor.dirty
         assert any(
-            "changed while setup was running" in message for message in _notification_messages(app)
+            "changed since it was loaded" in message for message in _notification_messages(app)
         )
 
 

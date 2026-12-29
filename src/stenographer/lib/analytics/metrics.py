@@ -5,7 +5,7 @@ Words are Unicode alphanumeric runs, allowing internal apostrophes. Hyphenated
 words count separately; punctuation alone does not count. Headline audio is
 sample-based input duration attached to accepted ASR results (including empty
 results), never wall time or VAD speech estimates. Missing values stay unknown.
-New stop_to_ready_ms measurements end at successful formatting, before delivery;
+New stop_to_ready_ms measurements end when the local transcript is ready, before delivery;
 older persisted values retain their historical semantics without rewriting.
 total_ms includes the clipboard restore's settle delay when a restore followed a paste chord.
 """
@@ -39,7 +39,6 @@ METRICS = frozenset(
         "decode_ms",
         "inference_ms",
         "worker_roundtrip_ms",
-        "format_ms",
         "copy_ms",
         "release_wait_ms",
         "stop_to_ready_ms",
@@ -74,8 +73,6 @@ METRICS = frozenset(
         "cold",
         "release_timeout",
         "snapshot_ms",
-        "original_copied",
-        "original_copy_ms",
         "restore_ms",
         "restored",
         "ignored_busy_presses",

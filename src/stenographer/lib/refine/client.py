@@ -22,7 +22,7 @@ from stenographer.lib.refine.request import USER_AGENT, build_unload_body, build
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-#: Metadata calls answer instantly on a live server and must not hang a wizard.
+#: Metadata calls answer instantly on a live server and must not hang the caller.
 PROBE_TIMEOUT_SECONDS = 5.0
 #: A cold model can take a while to load into VRAM before it answers at all.
 WARM_TIMEOUT_SECONDS = 300.0
@@ -133,15 +133,6 @@ def installed_models(host: str) -> list[dict]:
     """Every model ``/api/tags`` reports, or ``[]`` when nothing answers."""
 
     return _model_listing(api_url(host, "tags"))
-
-
-def installed_model_names(host: str) -> list[str]:
-    """The model tags installed on *host*, sorted, or ``[]``."""
-
-    names = {
-        entry["name"] for entry in installed_models(host) if isinstance(entry.get("name"), str)
-    }
-    return sorted(names)
 
 
 def is_model_loaded(host: str, model: str) -> bool:

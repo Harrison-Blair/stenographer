@@ -168,7 +168,8 @@ def test_filters_exports_and_file_source_separation(tmp_path):
 
 
 def test_rows_with_retired_capture_metrics_still_load_report_and_export(tmp_path):
-    # Older versions stored PortAudio capture fields that are no longer metrics.
+    # Older versions stored capture and clipboard fields that are no longer metrics.
+    # A checkpoint refuses those names, so the row is written directly.
     path = tmp_path / "analytics.db"
     store = Store(path)
     store.write_checkpoint(checkpoint(phase="terminal", outcome="delivered", recognized_words=3))
@@ -181,6 +182,8 @@ def test_rows_with_retired_capture_metrics_still_load_report_and_export(tmp_path
         "callback_timing_count": 10,
         "callback_metadata_dropped": 0,
         "recovered": False,
+        "original_copied": True,
+        "original_copy_ms": 2.5,
     }
     with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("UPDATE utterances SET metrics=?", (json.dumps(retired),))
@@ -190,9 +193,12 @@ def test_rows_with_retired_capture_metrics_still_load_report_and_export(tmp_path
     report = reopened.report()
     assert report["totals"]["recognized_words"] == 3
     assert "overflow_count" not in report["metrics"]
+    assert "original_copied" not in report["metrics"]
+    assert "original_copy_ms" not in report["metrics"]
     assert json.loads(reopened.export_json())["records"][0]["metrics"]["overflow_count"] == 2
     rows = list(csv.DictReader(io.StringIO(reopened.export_csv())))
     assert rows[0]["max_adc_gap_ms"] == "1.5"
+    assert rows[0]["original_copy_ms"] == "2.5"
 
 
 def test_unfinished_work_requires_liveness_evidence_and_survives_reopen(tmp_path):
@@ -830,6 +836,8 @@ def test_a_host_that_cannot_answer_liveness_leaves_work_incomplete(tmp_path):
 def test_unknown_and_unmeasurable_values_are_told_apart():
     assert clean_metrics({"capture_s": None, "words": 3}) == {"words": 3}
     assert clean_context({"device": None, "model": "medium.en"}) == {"model": "medium.en"}
+    # Records stored before hotkey.mode was removed still carry it.
+    assert clean_context({"mode": "hold"}) == {"mode": "hold"}
     for value in (["list"], float("inf"), "x" * 257, "control\x07character"):
         with pytest.raises(ValueError, match="Invalid analytics context"):
             clean_context({"device": value})

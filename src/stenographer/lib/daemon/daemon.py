@@ -23,7 +23,6 @@ from stenographer.lib.daemon.policy import (
     can_start,
     cancel_action,
     cancel_state,
-    hybrid_release_action,
     ignored_edge_reason,
     max_duration_applies,
     remaining_seconds,
@@ -35,7 +34,6 @@ from stenographer.lib.live.models import vad_model_path
 from stenographer.lib.logging.pipeline import fmt_event, log_failure, set_utterance
 from stenographer.lib.platform import current_platform
 from stenographer.lib.refine.factory import build_refiner
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.sounds.feedback import Feedback
 from stenographer.lib.transcribe.errors import WorkerError
 from stenographer.lib.transcribe.pipeline import apply_capture, log_summary
@@ -71,16 +69,14 @@ _STOP_BUDGET_SECONDS = 30.0
 #: warm-up busy for minutes, and burning anywhere near that long here would
 #: make Ctrl-C look hung for a benefit this small.
 _REFINE_WARMUP_JOIN_SECONDS = 1.0
-#: A toggle or latched-hybrid recording ends on its own after this long.
+#: A recording ends on its own after this long.
 MAX_RECORDING_SECONDS = 600
-#: In hybrid mode, a press held this long stops the recording on release.
-HYBRID_THRESHOLD_SECONDS = 0.5
 #: The wait after a paste before the previous clipboard item is put back.
 RESTORE_DELAY_SECONDS = 0.5
 
 
 class Daemon:
-    """Holds the cross-component PTT state and runs the utterance pipeline.
+    """Holds the cross-component dictation state and runs the utterance pipeline.
 
     Built via :meth:`build`, which resolves the listener↔deliverer cycle by
     constructing the listener (whose ``wait_binding_released`` the deliverer
@@ -113,7 +109,6 @@ class Daemon:
         self._utterance_id = 0
         self._cancelled_utterance: int | None = None
         self._record: UtteranceRecord | None = None
-        self._record_profile: RefineProfile | None = None
         self._max_timer: threading.Timer | None = None
         self._warmup_thread: threading.Thread | None = None
         self._pipeline_thread: threading.Thread | None = None
@@ -194,31 +189,11 @@ class Daemon:
             if cfg.hotkey.cancel_binding is not None
             else frozenset()
         )
-        log.info("hotkey: configured mode=%s", cfg.hotkey.mode)
-
-        def on_profile_start(name: str) -> None:
-            profile = RefineProfile(name)
-            if cfg.hotkey.mode in {"toggle", "hybrid"}:
-                daemon.on_toggle_press(profile=profile)
-            else:
-                daemon.on_key_down(profile=profile)
-
-        def on_profile_stop(_name: str) -> None:
-            if cfg.hotkey.mode == "hybrid":
-                daemon.on_hybrid_release()
-            elif cfg.hotkey.mode == "hold":
-                daemon.on_key_up()
 
         listener = plat.hotkey_listener(
             lock=threading.RLock(),
-            bindings={
-                RefineProfile.AGENT.value: parse_binding(cfg.hotkey.binding, keys),
-                RefineProfile.GENERAL.value: parse_binding(
-                    cfg.hotkey.general_binding, keys, setting="hotkey.general_binding"
-                ),
-            },
-            on_binding_start=on_profile_start,
-            on_binding_stop=on_profile_stop,
+            binding=parse_binding(cfg.hotkey.binding, keys),
+            on_binding_start=daemon.on_toggle_press,
             cancel=cancel,
             on_cancel=daemon.on_cancel,
         )
@@ -266,7 +241,6 @@ class Daemon:
             play_cue=self._cue,
             cancelled=self._cancel_pending,
             cancel_state=lambda: cancel_state(shutting_down=self._stop_event.is_set()),
-            copy_original=self._cfg.delivery.copy_original,
         )
 
     def _cue(self, name: str) -> None:
@@ -279,7 +253,7 @@ class Daemon:
     def _publish_status(self, state: OverlayState) -> None:
         """Enqueue fixed lifecycle metadata without allowing overlay failure through."""
         try:
-            self._status.publish(state, self._record_profile)
+            self._status.publish(state)
         except Exception as exc:
             log_failure(
                 log, logging.WARNING, "overlay: publish_failed", exc, safe=True, state=state.value
@@ -470,8 +444,8 @@ class Daemon:
         if thread is not None:
             self._warmup_thread = thread
 
-    def on_toggle_press(self, *, profile: RefineProfile = RefineProfile.AGENT) -> None:
-        """Toggle and hybrid modes: one press starts a recording, the next press stops it."""
+    def on_toggle_press(self) -> None:
+        """One press starts a recording, the next press stops it."""
         with self._lock:
             action = toggle_action(
                 recording=self._recording,
@@ -481,42 +455,12 @@ class Daemon:
             if action is None and self._busy and self._record is not None:
                 self._record.ignored_busy_presses += 1
         if action == "start":
-            self.on_key_down(profile=profile)
+            self.on_key_down()
         elif action == "stop":
             self.on_key_up()
 
-    def on_hybrid_release(self) -> None:
-        """Hybrid mode: a tap latches the recording, a held press ends it.
-
-        The press already ran through ``on_toggle_press``; only a live
-        recording's own release decides anything, so the release that follows
-        the stopping press — or a refused one — is ignored. The max-duration
-        timer is armed here rather than at the press, for the remainder of the
-        window, because a latched recording is the only hybrid state with no
-        key held to end it; a long hold behaves exactly like ``hold`` mode.
-        """
-        with self._lock:
-            record = self._record
-            if not self._recording or record is None:
-                log.debug(fmt_event("hotkey", "hybrid_release_ignored", reason="not_recording"))
-                return
-            held = time.perf_counter() - record.started_at
-            action = hybrid_release_action(
-                held_seconds=held,
-                threshold=HYBRID_THRESHOLD_SECONDS,
-            )
-            log.debug(
-                fmt_event("hotkey", "hybrid_release", action=action, held_ms=round(held * 1000))
-            )
-            generation = self._utterance_id
-            if action != "stop":
-                self._arm_max_timer(record.started_at)
-        if action == "stop":
-            self.on_key_up(generation=generation)
-
     def _on_max_duration(self, generation: int) -> None:
-        """Timer thread: end a toggle or latched-hybrid recording exactly as a
-        second press would."""
+        """Timer thread: end a recording exactly as a second press would."""
         with self._lock:
             if not max_duration_applies(generation, self._utterance_id, self._recording):
                 log.debug(fmt_event("hotkey", "max_duration_ignored", reason="stale_or_idle"))
@@ -543,12 +487,10 @@ class Daemon:
     def _arm_max_timer(self, started_at: float) -> None:
         """Arm the cap timer for what is left of this utterance's window.
 
-        The window runs from the press in every mode, so a hybrid tap that
-        latched gets ``MAX_RECORDING_SECONDS`` minus the time it was already
-        held: this timer and the recorder's own sample cap then end the
-        recording at the same instant. Called with the state lock held; the
-        press instant is passed in rather than read off ``self._record``, which
-        is optional only in the type, never at these call sites.
+        The window runs from the press, so this timer and the recorder's own
+        sample cap end the recording at the same instant. Called with the state
+        lock held; the press instant is passed in rather than read off
+        ``self._record``, which is optional only in the type.
         """
         remaining = MAX_RECORDING_SECONDS - (time.perf_counter() - started_at)
         timer = threading.Timer(
@@ -565,7 +507,7 @@ class Daemon:
             timer.cancel()
             self._max_timer = None
 
-    def on_key_down(self, *, profile: RefineProfile = RefineProfile.AGENT) -> None:
+    def on_key_down(self) -> None:
         # A press never waits for a capture that ends: each dictation owns its
         # own capture child, and a busy daemon ignores the press at once.
         with self._lock:
@@ -583,13 +525,11 @@ class Daemon:
                 )
                 return
             self._utterance_id += 1
-            self._record_profile = profile
             set_utterance(self._utterance_id)
             started_at = time.perf_counter()
             self._record = UtteranceRecord(
                 utt=self._utterance_id,
                 started_at=started_at,
-                mode=self._cfg.hotkey.mode,
                 source="hotkey",
             )
             self._telemetry.start(self._record)
@@ -606,8 +546,7 @@ class Daemon:
                 self._fail("could not start recording")
                 return
             self._recording = True
-            if self._cfg.hotkey.mode == "toggle":
-                self._arm_max_timer(started_at)
+            self._arm_max_timer(started_at)
             self._publish_state(OverlayState.RECORDING)
             self._cue("record_start")
             self._start_model_warmup(self._utterance_id)
@@ -731,12 +670,10 @@ class Daemon:
         record = self._record
         outcome_name = Outcome.ERROR.name
         try:
-            assert self._record_profile is not None
             outcome_name = self._pipeline.run(
                 samples,
                 utterance=self._utterance_id,
                 record=record,
-                profile=self._record_profile,
             )
         finally:
             with self._lock:
@@ -744,7 +681,6 @@ class Daemon:
                 self._busy = False
                 outcome = record.outcome if record is not None else None
                 self._emit_summary(self._take_record(outcome or outcome_name))
-                self._record_profile = None
 
     def run(self) -> None:
         """Start the listener and block until stopped."""

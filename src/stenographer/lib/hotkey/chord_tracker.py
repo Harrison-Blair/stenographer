@@ -20,16 +20,15 @@ logger = logging.getLogger(__name__)
 
 
 class ChordTracker:
-    """Edge reporter over one held-key union and multiple named bindings.
+    """Edge reporter over one held-key union and one binding.
 
-    A binding's rising edge selects its name and reports start; its falling
-    edge reports stop with that same name. The daemon decides what those edges
-    mean in hold, toggle, or hybrid mode.
+    The binding's rising edge reports start; its falling edge only re-arms the
+    next press.
 
     An optional cancel chord is watched over the same held-key
     union and reports its rising edge to ``on_cancel``. It is a separate
     vocabulary, not a mode: what a cancel does to a session is the daemon's
-    decision, exactly as with the start/stop edges.
+    decision, exactly as with the start edge.
 
     Held keys are unioned across input devices under _held_lock (a press on
     one device may release on another). Edges are computed under the shared
@@ -42,16 +41,13 @@ class ChordTracker:
         self,
         *,
         lock: threading.RLock,
-        bindings: dict[str, frozenset[int]],
-        on_binding_start: Callable[[str], None],
-        on_binding_stop: Callable[[str], None],
+        binding: frozenset[int],
+        on_binding_start: Callable[[], None],
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> None:
-        self._bindings = dict(bindings)
+        self._binding = binding
         self._on_binding_start = on_binding_start
-        self._on_binding_stop = on_binding_stop
-        self._binding_keys = frozenset().union(*self._bindings.values())
         self._lock = lock
         self._cancel = cancel
         self._on_cancel = on_cancel
@@ -59,8 +55,7 @@ class ChordTracker:
         self._held_by_device: dict[int, set[int]] = {}
         self._held_lock = threading.Lock()
         self._transition_lock = threading.Lock()
-        self._binding_active = {name: False for name in self._bindings}
-        self._selected_binding: str | None = None
+        self._binding_active = False
         self._cancel_active = False
         self._stop_event = threading.Event()
 
@@ -75,7 +70,7 @@ class ChordTracker:
             if self._stop_event.is_set():
                 return self._report_release(started_at, released=True, reason="listener_stopped")
             with self._held_lock:
-                still_held = bool(self._binding_keys & self._held)
+                still_held = bool(self._binding & self._held)
             if not still_held:
                 return self._report_release(started_at, released=True, reason="released")
             if time.monotonic() >= deadline:
@@ -109,7 +104,7 @@ class ChordTracker:
         *device_id* is no longer registered (the reader should stop).
         """
         with self._transition_lock:
-            after_release: dict[str, bool] = {}
+            after_release = False
             stuck = False
             with self._held_lock:
                 device_held = self._held_by_device.get(device_id)
@@ -120,10 +115,7 @@ class ChordTracker:
                         stuck = True
                         device_held.remove(code)
                         self._rebuild_held()
-                        after_release = {
-                            name: chord_active(self._held, chord)
-                            for name, chord in self._bindings.items()
-                        }
+                        after_release = chord_active(self._held, self._binding)
                     device_held.add(code)
                 elif value == 0:
                     if code in device_held:
@@ -136,17 +128,15 @@ class ChordTracker:
                 else:
                     return True  # autorepeat (value 2) and any other value
                 self._rebuild_held()
-                active_bindings = {
-                    name: chord_active(self._held, chord) for name, chord in self._bindings.items()
-                }
+                binding_active = chord_active(self._held, self._binding)
                 # Only the settled state: the synthesized release above exists
-                # to re-arm the session chord, whose falling edge ends a
-                # recording. A cancel key reported held twice without a release
+                # to re-arm the binding, so that the repeated press is a
+                # new edge. A cancel key reported held twice without a release
                 # is one press, not two cancels.
                 cancel_active = chord_active(self._held, self._cancel)
             if stuck:
-                self._update_bindings(after_release)
-            self._update_bindings(active_bindings)
+                self._update_binding(after_release)
+            self._update_binding(binding_active)
             self._update_cancel(cancel_active)
         return True
 
@@ -158,37 +148,25 @@ class ChordTracker:
 
     def _reset_edges(self) -> None:
         """Forget both chords' edge state so the next press is a rising edge."""
-        self._binding_active = {name: False for name in self._bindings}
-        self._selected_binding = None
+        self._binding_active = False
         self._cancel_active = False
 
-    def _update_bindings(self, active: dict[str, bool]) -> None:
-        """Dispatch all profile chords through one selected-session state."""
+    def _update_binding(self, is_active: bool) -> None:
+        """Dispatch the binding's rising edge under the shared dispatch lock."""
 
         with self._lock:
             if self._stop_event.is_set():
                 return
-            selected = self._selected_binding
-            if selected is not None and not active[selected]:
-                self._binding_active[selected] = False
-                self._selected_binding = None
-                self._on_binding_stop(selected)
-            if self._selected_binding is None:
-                for name in self._bindings:
-                    if active[name] and not self._binding_active[name]:
-                        self._binding_active[name] = True
-                        self._selected_binding = name
-                        self._on_binding_start(name)
-                        break
-            for name, is_active in active.items():
-                self._binding_active[name] = is_active
+            was_active, self._binding_active = self._binding_active, is_active
+            if is_active and not was_active:
+                self._on_binding_start()
 
     def _update_cancel(self, is_active: bool) -> None:
         """Dispatch the cancel chord's rising edge under the shared dispatch lock.
 
         Only the rising edge carries meaning: a cancel is an instant, never a
         held state, so the falling edge merely re-arms the next press. Sharing
-        the dispatch lock with :meth:`_update_bindings` keeps a cancel from interleaving
+        the dispatch lock with :meth:`_update_binding` keeps a cancel from interleaving
         with a session edge the daemon is still handling.
         """
         if is_active == self._cancel_active:

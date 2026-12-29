@@ -232,7 +232,7 @@ def test_close_releases_the_injected_keyboard():
     assert keyboard.closed == 1
 
 
-# --- original copy and clipboard restore ---------------------------------
+# --- clipboard restore ---------------------------------
 
 
 SEED = ClipboardSnapshot(mime="text/plain;charset=utf-8", data=b"previous item")
@@ -290,7 +290,7 @@ def _restoring(
     return deliverer, copy, keyboard, restore, sleeps
 
 
-def test_the_original_is_copied_before_the_refined_text_then_the_chord():
+def test_the_snapshot_then_one_copy_then_the_chord():
     events: list[str] = []
 
     class OrderedClipboard(RecordingClipboard):
@@ -303,65 +303,16 @@ def test_the_original_is_copied_before_the_refined_text_then_the_chord():
             events.append("chord")
             super().send_chord()
 
-    deliverer, _copy, keyboard, _restore, _sleeps = _restoring(
+    deliverer, _copy, _keyboard, _restore, _sleeps = _restoring(
         copy=OrderedClipboard(), keyboard=OrderedKeyboard(), events=events
     )
 
-    assert deliverer.deliver("refined ", original="original ") is True
-    assert events == ["snapshot", "copy:original ", "copy:refined ", "chord"]
-    assert keyboard.chords == 1
+    assert deliverer.deliver("refined ") is True
+    assert events == ["snapshot", "copy:refined ", "chord"]
     timings = deliverer.last_timings
     assert timings is not None
-    assert timings.original_copied is True
-    assert timings.original_copy_ms is not None
     assert timings.snapshot_ms is not None
     assert timings.chord_sent is True
-
-
-def test_a_failed_original_copy_still_delivers_the_refined_text(caplog):
-    class FirstFails(RecordingClipboard):
-        def __call__(self, text: str) -> bool:
-            super().__call__(text)
-            return len(self.texts) > 1
-
-    deliverer, copy, keyboard, _restore, _sleeps = _restoring(copy=FirstFails())
-
-    with caplog.at_level(logging.WARNING, logger="stenographer.lib.delivery.deliverer"):
-        assert deliverer.deliver("refined ", original="original ") is True
-
-    assert copy.texts == ["original ", "refined "]
-    assert keyboard.chords == 1
-    assert deliverer.last_timings.original_copied is False
-    assert "deliver: original_copy_failed" in caplog.text
-
-
-def test_a_raising_original_copy_still_delivers_and_never_logs_the_message(caplog):
-    class FirstRaises(RecordingClipboard):
-        def __call__(self, text: str) -> bool:
-            super().__call__(text)
-            if len(self.texts) == 1:
-                raise RuntimeError(f"owner quoted {CANARY}")
-            return True
-
-    deliverer, copy, keyboard, _restore, _sleeps = _restoring(copy=FirstRaises())
-
-    with caplog.at_level(logging.DEBUG, logger="stenographer.lib.delivery.deliverer"):
-        assert deliverer.deliver("refined ", original="original ") is True
-
-    assert copy.texts == ["original ", "refined "]
-    assert keyboard.chords == 1
-    assert deliverer.last_timings.original_copied is False
-    assert "deliver: original_copy_failed" in caplog.text
-    assert CANARY not in caplog.text
-
-
-def test_no_original_is_written_without_one():
-    deliverer, copy, _keyboard, _restore, _sleeps = _restoring()
-
-    assert deliverer.deliver("refined ") is True
-    assert copy.texts == ["refined "]
-    assert deliverer.last_timings.original_copied is None
-    assert deliverer.last_timings.original_copy_ms is None
 
 
 def test_restore_runs_after_a_sent_chord_with_the_configured_delay():
@@ -469,10 +420,7 @@ def test_a_cancel_during_a_slow_snapshot_never_writes():
     verdicts = iter([False, True])
     deliverer, copy, _keyboard, restore, sleeps = _restoring()
 
-    assert (
-        deliverer.deliver("refined ", original="original ", cancelled=lambda: next(verdicts))
-        is False
-    )
+    assert deliverer.deliver("refined ", cancelled=lambda: next(verdicts)) is False
     assert copy.texts == []
     assert deliverer.restore_clipboard() is False
     assert restore.snapshots == []
@@ -483,7 +431,7 @@ def test_no_restore_for_empty_text():
     events: list[str] = []
     deliverer, _copy, _keyboard, restore, sleeps = _restoring(events=events)
 
-    assert deliverer.deliver("", original="original ") is False
+    assert deliverer.deliver("") is False
     assert deliverer.restore_clipboard() is False
     assert events == []
     assert restore.snapshots == []
@@ -572,12 +520,12 @@ def test_a_new_delivery_drops_a_snapshot_the_last_one_never_restored():
     assert restore.snapshots == []
 
 
-def _restoring_over(current, restore: RecordingRestore, *, copy=None):
+def _restoring_over(current, restore: RecordingRestore):
     """A deliverer whose clipboard holds *current* once the settle delay ends."""
     reads = iter([lambda: SEED, current])
     return Deliverer(
         keyboard=RecordingKeyboard(),
-        copy=copy if copy is not None else RecordingClipboard(),
+        copy=RecordingClipboard(),
         read=lambda: next(reads)(),
         restore=restore,
         restore_delay=0.5,
@@ -631,50 +579,6 @@ def test_restore_recognises_non_ascii_text_as_this_deliverys_own():
     delivered = ClipboardSnapshot(SEED.mime, b"caf\xc3\xa9 ")
     deliverer = _restoring_over(lambda: delivered, restore)
     deliverer.deliver("caf\u00e9 ")
-
-    assert deliverer.restore_clipboard() is True
-    assert restore.snapshots == [SEED]
-
-
-def test_a_cancel_during_the_original_copy_never_writes_the_refined_text():
-    verdicts = iter([False, False, True])
-    deliverer, copy, keyboard, restore, _sleeps = _restoring()
-
-    assert (
-        deliverer.deliver("refined ", original="original ", cancelled=lambda: next(verdicts))
-        is False
-    )
-
-    assert copy.texts == ["original "]
-    assert keyboard.chords == 0
-    assert deliverer.last_timings.original_copied is True
-    assert deliverer.last_timings.copied is False
-    assert deliverer.restore_clipboard() is True
-    assert restore.snapshots == [SEED]
-    assert deliverer.last_timings.restored is True
-
-
-ORIGINAL = ClipboardSnapshot(SEED.mime, b"original ")
-
-
-def test_restore_keeps_the_original_chosen_from_history_during_the_delay():
-    restore = RecordingRestore()
-    deliverer = _restoring_over(lambda: ORIGINAL, restore)
-    assert deliverer.deliver("refined ", original="original ") is True
-
-    assert deliverer.restore_clipboard() is False
-    assert restore.snapshots == []
-
-
-def test_restore_replaces_the_original_left_behind_by_a_failed_refined_copy():
-    class SecondFails(RecordingClipboard):
-        def __call__(self, text: str) -> bool:
-            super().__call__(text)
-            return len(self.texts) == 1
-
-    restore = RecordingRestore()
-    deliverer = _restoring_over(lambda: ORIGINAL, restore, copy=SecondFails())
-    assert deliverer.deliver("refined ", original="original ") is False
 
     assert deliverer.restore_clipboard() is True
     assert restore.snapshots == [SEED]

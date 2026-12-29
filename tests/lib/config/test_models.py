@@ -26,10 +26,8 @@ def test_config_error_message():
 
 def test_defaults_match_spec():
     d = Config.defaults()
-    assert d.hotkey.binding == "KEY_RIGHTCTRL"
-    assert d.hotkey.general_binding == "KEY_RIGHTALT"
+    assert d.hotkey.binding == "KEY_RIGHTALT"
     assert d.hotkey.cancel_binding == "KEY_ESC"
-    assert d.hotkey.mode == "hybrid"
     assert d.audio.input_device is None
     assert d.asr.idle_unload_seconds == 900
     assert d.feedback.volume == 0.6
@@ -37,7 +35,7 @@ def test_defaults_match_spec():
     assert d.feedback.spectrum_floor_dbfs == -45.0
     assert d.feedback.sound_pack == "minimal-ui"
     assert d.analytics == AnalyticsConfig(True)
-    assert d.delivery == DeliveryConfig(True, True)
+    assert d.delivery == DeliveryConfig(True)
     assert d.live == LiveConfig(echo_filter=True)
 
 
@@ -77,23 +75,10 @@ def test_write_default_round_trips(tmp_path):
     assert Config.load(p) == Config.defaults()
 
 
-def test_default_template_ships_the_default_mode_at_the_fixed_comment_column():
-    """The written template must agree with the dataclass default and stay aligned.
-
-    Seen to FAIL twice: with only ``HotkeyConfig.mode``/``Config.defaults``
-    changed (the template still said ``mode = "hold"``), and with the template
-    edited but not re-padded (the ``#`` moved off column 31).
-    """
-
-    line = next(text for text in default_toml().splitlines() if text.startswith("mode = "))
-    assert line.startswith(f'mode = "{Config.defaults().hotkey.mode}"')
-    assert line.index("#") == 31
-
-
-def test_default_template_ships_the_two_universal_profile_bindings():
+def test_default_template_ships_one_dictation_binding():
     text = default_toml()
-    assert 'binding = "KEY_RIGHTCTRL"' in text
-    assert 'general_binding = "KEY_RIGHTALT"' in text
+    assert 'binding = "KEY_RIGHTALT"' in text
+    assert "general_binding" not in text
     # No placeholder survived, and nothing else is left unrendered.
     assert "{" not in text
 
@@ -191,11 +176,10 @@ def test_empty_string_is_unset(tmp_path):
                 )
             },
         ),
-        ('[stenographer.hotkey]\nmode = "toggle"', "hotkey", {"mode": "toggle"}),
         (
-            "[stenographer.delivery]\ncopy_original = false\nrestore_clipboard = false",
+            "[stenographer.delivery]\nrestore_clipboard = false",
             "delivery",
-            {"copy_original": False, "restore_clipboard": False},
+            {"restore_clipboard": False},
         ),
         ("[stenographer.live]\necho_filter = false", "live", {"echo_filter": False}),
     ],
@@ -244,7 +228,6 @@ def test_a_removed_diarize_mic_key_loads_as_ignored_text(tmp_path, value):
         *[
             (f"[stenographer.delivery]\n{line}", key)
             for line, key in [
-                ('copy_original = "yes"', "delivery.copy_original"),
                 ("restore_clipboard = 1", "delivery.restore_clipboard"),
             ]
         ],
@@ -279,7 +262,6 @@ def test_a_removed_diarize_mic_key_loads_as_ignored_text(tmp_path, value):
             "feedback.spectrum_floor_dbfs",
         ),
         ('[stenographer.hotkey]\nbinding = ""\n', "hotkey.binding"),
-        ('[stenographer.hotkey]\nmode = "latch"\n', "hotkey.mode"),
     ],
 )
 def test_out_of_range_or_wrong_type_raises(toml_text, key):
@@ -319,7 +301,7 @@ def test_invalid_utf8_is_a_file_config_error(tmp_path):
     assert "UTF-8" in exc.value.reason
 
 
-@pytest.mark.parametrize("field", ["binding", "general_binding", "cancel_binding"])
+@pytest.mark.parametrize("field", ["binding", "cancel_binding"])
 @pytest.mark.parametrize("chord", ["KEY_F8+", "KEY_NOT_A_REAL_KEY"])
 def test_invalid_hotkey_chord_names_its_field(field, chord):
     with pytest.raises(ConfigError) as exc:
@@ -370,6 +352,14 @@ restore_delay_ms = 2000
 [stenographer.analytics]
 resource_profiling = false
 """
+
+
+@pytest.mark.parametrize("value", ['"hold"', '"hybrid"', '"toggle"', '"latch"', "3"])
+def test_a_retired_hotkey_mode_line_loads_and_has_no_effect(value, caplog):
+    cfg = Config.loads(f"[stenographer.hotkey]\nmode = {value}\n")
+
+    assert cfg == Config.defaults()
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
 
 
 def test_a_config_with_the_removed_settings_loads_as_the_defaults(tmp_path, caplog):

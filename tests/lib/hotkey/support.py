@@ -12,23 +12,21 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-def _ignore(_name: str) -> None:
+def _ignore() -> None:
     pass
 
 
 def make_tracker(
-    bindings: dict[str, frozenset[int]],
+    binding: frozenset[int],
     *,
-    on_start: Callable[[str], None] = _ignore,
-    on_stop: Callable[[str], None] = _ignore,
+    on_start: Callable[[], None] = _ignore,
     cancel: frozenset[int] = frozenset(),
     on_cancel: Callable[[], None] | None = None,
     devices: tuple[int, ...] = (1,),
 ) -> ChordTracker:
     tracker = ChordTracker(
-        bindings=bindings,
+        binding=binding,
         on_binding_start=on_start,
-        on_binding_stop=on_stop,
         lock=threading.RLock(),
         cancel=cancel,
         on_cancel=on_cancel,

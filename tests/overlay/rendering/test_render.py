@@ -153,7 +153,7 @@ def _ink_runs(frame) -> tuple[list[tuple[int, int]], tuple[int, int]]:
 
 
 @pytest.mark.parametrize("state", list(STATE_LABELS))
-def test_each_label_fits_between_the_logo_and_the_dot_with_no_profile_text(
+def test_each_label_fits_between_the_logo_and_the_dot(
     state: OverlayState,
 ) -> None:
     frame = render_overlay(state)
@@ -173,7 +173,7 @@ def test_each_label_fits_between_the_logo_and_the_dot_with_no_profile_text(
     assert label[-1][1] < dot[0]
     assert ink_top >= 0 and ink_bottom <= 43
 
-    # A profile prefix would add about 30 px to the inked width of the label.
+    # A prefix before the label would add about 30 px to its inked width.
     label_width = label[-1][1] - label[0][0]
     assert label_width <= _font(18).getlength(STATE_LABELS[state]) + 3
 

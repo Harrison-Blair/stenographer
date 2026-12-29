@@ -37,13 +37,13 @@ if TYPE_CHECKING:
 SETTINGS_GROUPS = (
     (
         "Keys",
-        ("hotkey.binding", "hotkey.general_binding", "hotkey.cancel_binding", "hotkey.mode"),
+        ("hotkey.binding", "hotkey.cancel_binding"),
     ),
     (
         "Audio",
         ("audio.input_device", "feedback.volume", "feedback.sound_pack", "feedback.overlay"),
     ),
-    ("Text", ("refine.vocabulary", "delivery.copy_original", "delivery.restore_clipboard")),
+    ("Text", ("refine.vocabulary", "delivery.restore_clipboard")),
     ("Refine", ("refine.enabled", "refine.host", "refine.model")),
     ("Recording", ("live.echo_filter", "feedback.spectrum_floor_dbfs")),
     ("System", ("analytics.enabled", "asr.idle_unload_seconds")),

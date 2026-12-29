@@ -10,15 +10,12 @@ suite because they would drive systemd and /dev/input respectively.
 
 from __future__ import annotations
 
-import io
 import threading
 
 import pytest
 
-from stenographer.lib.hotkey.errors import BindingCaptureError
 from stenographer.lib.platform.host_guidance import HostGuidance
 from stenographer.lib.platform.host_probe import HostProbe
-from stenographer.lib.platform.linux import binding_capture as binding_capture_module
 from stenographer.lib.platform.linux import nemo_diarizer as nemo_diarizer_module
 from stenographer.lib.platform.linux.cues import LinuxCuePlayer
 from stenographer.lib.platform.linux.evdev_key_table import EvdevKeyTable
@@ -34,29 +31,19 @@ from tests.lib.platform.linux.slow_diarizer_child import LOG_ENV, threads_child
 def test_provider_speaks_the_evdev_key_vocabulary():
     keys = LinuxPlatform().keys()
     assert isinstance(keys, EvdevKeyTable)
-    assert keys.name(keys.code("KEY_RIGHTCTRL")) == "KEY_RIGHTCTRL"
+    assert keys.code("KEY_RIGHTCTRL") == 97
 
 
 def test_provider_builds_an_evdev_listener_without_touching_a_device():
     listener = LinuxPlatform().hotkey_listener(
         lock=threading.RLock(),
-        bindings={"default": frozenset({97})},
-        on_binding_start=lambda _name: None,
-        on_binding_stop=lambda _name: None,
+        binding=frozenset({97}),
+        on_binding_start=lambda: None,
         cancel=frozenset({1}),
     )
     assert isinstance(listener, EvdevHotkeyListener)
     # Construction is inert: devices are detected and opened by start(), not here.
     assert listener.is_running is False
-
-
-def test_provider_reports_an_unopenable_capture_device_in_setup_vocabulary(monkeypatch):
-    # A detected path that does not exist never reaches a real device, and the
-    # failure has to arrive as the setup flow's own error, not as OSError.
-    missing = "/dev/input/stenographer-nonexistent"
-    monkeypatch.setattr(binding_capture_module, "auto_detect_paths", lambda: [missing])
-    with pytest.raises(BindingCaptureError, match=f"could not open hotkey device {missing}"):
-        LinuxPlatform().capture_binding(io.StringIO(), timeout=0.1)
 
 
 def test_provider_builds_the_output_backends():
@@ -139,6 +126,3 @@ def test_provider_answers_the_host_probes_for_real():
     guidance = plat.guidance()
     assert isinstance(guidance, HostGuidance)
     assert guidance.service_name == "stenographer.service"
-    assert guidance.run_with_config("/home/alice/my config.toml") == (
-        "STENOGRAPHER_CONFIG='/home/alice/my config.toml' stenographer run"
-    )

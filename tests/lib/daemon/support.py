@@ -25,7 +25,6 @@ from stenographer.lib.hotkey.chord_tracker import ChordTracker
 from stenographer.lib.logging.pipeline import UtteranceFilter
 from stenographer.lib.platform.errors import UnsupportedPlatformError
 from stenographer.lib.refine.cancellation import never_cancelled
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.refine.results import OUTCOME_APPLIED, RefineResult
 from stenographer.lib.transcribe.results import TranscriptionResult, WorkerTimings
 from stenographer.lib.transcribe.text import count_words
@@ -168,7 +167,6 @@ class _Refiner:
         self._unload_error = unload_error
         self._last_result: RefineResult | None = None
         self.calls: list[str] = []
-        self.profiles: list[RefineProfile] = []
         self.unloaded = 0
         self.on_refine = None
 
@@ -188,15 +186,8 @@ class _Refiner:
     def will_refine(self, text: str) -> bool:
         return count_words(text) >= self._min_words
 
-    def refine(
-        self,
-        text: str,
-        *,
-        profile: RefineProfile = RefineProfile.GENERAL,
-        cancelled=never_cancelled,
-    ) -> str:
+    def refine(self, text: str, *, cancelled=never_cancelled) -> str:
         self.calls.append(text)
-        self.profiles.append(profile)
         if self.on_refine is not None:
             self.on_refine()
         if self._error is not None:
@@ -218,7 +209,7 @@ class _Deliverer:
         self.delivered: list[str] = []
         self.last_timings: DeliveryTimings | None = None
 
-    def deliver(self, text: str, *, original=None, on_copied=None, cancelled=None) -> bool:
+    def deliver(self, text: str, *, on_copied=None, cancelled=None) -> bool:
         self.delivered.append(text)
         self.last_timings = DeliveryTimings(
             copy_ms=8.0, release_wait_ms=30.0, release_timeout=False
@@ -235,11 +226,8 @@ class _Deliverer:
     def close(self) -> None: ...
 
 
-def _daemon(
-    *, result=None, error=None, samples=_SPEECH, mode="hold", refiner=None, speech=1.0
-) -> Daemon:
+def _daemon(*, result=None, error=None, samples=_SPEECH, refiner=None, speech=1.0) -> Daemon:
     cfg = _no_network_cfg()
-    cfg = dataclasses.replace(cfg, hotkey=dataclasses.replace(cfg.hotkey, mode=mode))
     daemon = Daemon(
         cfg=cfg,
         feedback=_Feedback(),
@@ -292,12 +280,10 @@ class _Status:
 
     def __init__(self) -> None:
         self.states: list[OverlayState] = []
-        self.profiles: list[RefineProfile | None] = []
         self.loading: list[tuple[LoadingModel, bool]] = []
 
-    def publish(self, state: OverlayState, profile: RefineProfile | None = None) -> int:
+    def publish(self, state: OverlayState) -> int:
         self.states.append(state)
-        self.profiles.append(profile)
         return len(self.states)
 
     def loading_activity(self, model: LoadingModel, active: bool) -> None:
@@ -335,17 +321,15 @@ class _Listener:
         self,
         *,
         lock,
-        bindings=None,
+        binding=None,
         on_binding_start=None,
-        on_binding_stop=None,
         cancel=frozenset(),
         on_cancel=None,
     ) -> None:
         self.cancel = cancel
         self.lock = lock
-        self.bindings = bindings
+        self.binding = binding
         self.on_binding_start = on_binding_start
-        self.on_binding_stop = on_binding_stop
         self.on_cancel = on_cancel
         self.started = threading.Event()
         self.stopped = threading.Event()

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The Checks tab of Settings: system checks, their fixes and tests, and the setup dialogs."""
+"""The Checks tab of Settings: system checks, their fixes and tests, and their dialogs."""
 
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ from stenographer.cli.hub.doctor_view import (
     DoctorReport,
 )
 from stenographer.cli.hub.models_dialog import ModelsDialog
-from stenographer.cli.hub.quick_setup_dialog import QuickSetupDialog
 from stenographer.cli.hub.widgets.button import HubButton
 from stenographer.cli.hub.widgets.selectable_list import SelectableList
 from stenographer.cli.hub.widgets.status_token import StatusToken
@@ -48,7 +47,6 @@ log = logging.getLogger(__name__)
 
 # The fix of a check: its button text and a dotted setting key or a dialog.
 _FIXES = {
-    "key_injector_ok": ("run quick setup", "quick_setup"),
     "has_mic": ("choose a microphone", "audio.input_device"),
     "input_device": ("choose a microphone", "audio.input_device"),
     "hotkey_access_ok": ("set the hotkey", "hotkey.binding"),
@@ -113,7 +111,7 @@ class ChecksSummaryRow(Horizontal):
 
 
 class ChecksTab(Vertical):
-    """Run the system checks; fix and test the selected check; open the setup dialogs.
+    """Run the system checks; fix and test the selected check; open the dialogs.
 
     The Settings screen focuses this tab while it shows, so its bindings come
     before the bindings of the config tabs. The list shrinks with the terminal:
@@ -135,7 +133,6 @@ class ChecksTab(Vertical):
         ("t", "test", "Test the area of the selected check"),
         ("l", "open_log", "Open the log"),
         ("c", "copy_report", "Copy the check report"),
-        Binding("shift+q", "quick_setup", "Quick setup", key_display="Q"),
         ("m", "models", "Show and download the models"),
         Binding("shift+d", "defaults", "Write the default configuration", key_display="D"),
     ]
@@ -273,9 +270,6 @@ class ChecksTab(Vertical):
                     yield Static("recent warnings", id="checks-warnings-title", markup=False)
                     yield Static("", id="checks-warnings", markup=False)
                 with Horizontal(id="checks-dialog-buttons"):
-                    yield HubButton(
-                        "Quick setup…", key="Q", action="quick_setup", id="checks-quick"
-                    )
                     yield HubButton("Models…", key="m", action="models", id="checks-models")
                     yield HubButton("Defaults…", key="D", action="defaults", id="checks-defaults")
 
@@ -305,7 +299,6 @@ class ChecksTab(Vertical):
             ("t", "test"),
             ("l", "log"),
             ("c", "copy report"),
-            ("Q", "quick setup"),
             ("m", "models"),
             ("D", "defaults"),
         )
@@ -627,8 +620,6 @@ class ChecksTab(Vertical):
         target = _FIXES.get(check.check_id, (None, None))[1]
         if target is None:
             self.app.notify(check.fix or "No setting fixes this check.")
-        elif target == "quick_setup":
-            self.action_quick_setup()
         elif target == "models":
             self.action_models()
         else:
@@ -689,17 +680,6 @@ class ChecksTab(Vertical):
             return
         log.info(fmt_event("hub", "doctor_report_copied"))
         self.app.notify("Checks report copied.")
-
-    def action_quick_setup(self) -> None:
-        log.info(fmt_event("hub", "quick_setup_opened"))
-        self.app.push_screen(
-            QuickSetupDialog(self.app.current_config(), self.report, self._setup_test),
-            self._quick_setup_closed,
-        )
-
-    def _quick_setup_closed(self, key: str | None) -> None:
-        if key is not None:
-            self.app.open_setting(key)
 
     def action_models(self) -> None:
         log.info(fmt_event("hub", "models_opened"))

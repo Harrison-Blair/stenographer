@@ -59,6 +59,12 @@ def test_protocol_round_trip_is_one_ndjson_record(message):
     assert decode_message(encoded.encode()) == message
 
 
+def test_the_decoder_refuses_a_state_message_with_a_profile():
+    record = b'{"v":5,"type":"state","generation":3,"state":"refining","profile":"general"}\n'
+    with pytest.raises(ProtocolError):
+        decode_message(record)
+
+
 def test_protocol_uses_version_five_and_only_fixed_state_fields():
     encoded = encode_message(StateMessage(3, OverlayState.TRANSCRIBING))
     assert encoded == '{"v":5,"type":"state","generation":3,"state":"transcribing"}\n'

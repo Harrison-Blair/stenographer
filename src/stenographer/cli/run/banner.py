@@ -76,9 +76,7 @@ def _log_banner(cfg: Config, plat: Platform, caps: Capabilities, config_path: Pa
         )
     )
     hotkey = {
-        ("agent_binding" if field.name == "binding" else field.name): _shown(
-            getattr(cfg.hotkey, field.name)
-        )
+        field.name: _shown(getattr(cfg.hotkey, field.name))
         for field in dataclasses.fields(cfg.hotkey)
     }
     log.info(fmt_event("banner", "config_hotkey", **hotkey))

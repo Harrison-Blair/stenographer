@@ -3,7 +3,7 @@
 
 Covered here: the summary line's field order and its dropping of fields no
 early exit ever measured, the channel-0 downmix both capture paths use, and the
-one formatter call the daemon and ``stenographer transcribe`` share.
+one delivery-text call the daemon and ``stenographer transcribe`` share.
 """
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ from stenographer.lib.transcribe.pipeline import (
     analytics_metrics,
     apply_capture,
     apply_delivery,
-    apply_formatting,
     apply_levels,
     apply_recognition,
     apply_speech,
+    apply_transcript,
     apply_worker_timings,
     downmix,
     log_summary,
@@ -43,10 +43,10 @@ def test_summary_omits_every_phase_the_utterance_never_reached():
     # Seen to FAIL against a ``summary_fields`` that substituted 0 for None:
     # a reported decode_ms=0 on a silent utterance is a lie about what
     # happened, not a missing measurement.
-    record = UtteranceRecord(utt=7, mode="hold", outcome="SILENT")
+    record = UtteranceRecord(utt=7, outcome="SILENT")
     line = _line(record)
 
-    assert line == "pipeline: utterance utt=7 mode=hold outcome=SILENT"
+    assert line == "pipeline: utterance utt=7 outcome=SILENT"
     for absent in ("decode_ms=", "load_ms=", "chars_out=", "copy_ms=", "cold=", "source="):
         assert absent not in line
 
@@ -54,7 +54,6 @@ def test_summary_omits_every_phase_the_utterance_never_reached():
 def test_summary_keeps_the_field_order_and_renders_flags_as_digits():
     record = UtteranceRecord(
         utt=1,
-        mode="toggle",
         outcome="DELIVERED",
         activate_ms=1.2345,
         capture_s=2.0,
@@ -78,7 +77,7 @@ def test_summary_keeps_the_field_order_and_renders_flags_as_digits():
     )
 
     assert _line(record) == (
-        "pipeline: utterance utt=1 mode=toggle outcome=DELIVERED activate_ms=1.2 capture_s=2 "
+        "pipeline: utterance utt=1 outcome=DELIVERED activate_ms=1.2 capture_s=2 "
         "in_frames=32000 out_frames=32000 capped=0 peak_rms=0.000512 "
         "cold=1 load_ms=900 lock_wait_ms=0 decode_ms=1500 vad_frames=16000 "
         "segments=1 words=4 chars_raw=20 chars_out=21 copy_ms=8 release_wait_ms=30 "
@@ -124,15 +123,19 @@ def test_downmix_keeps_channel_zero_not_the_channel_mean():
     assert downmix(np.array([0.25, 0.75], dtype=np.float32)).tolist() == [0.25, 0.75]
 
 
-def test_the_shared_formatter_owns_the_dictation_trailing_space():
-    # The daemon and ``stenographer transcribe`` both reach the formatter only
-    # through here, so the trailing space that keeps consecutive utterances
-    # from running together is decided once. Seen to FAIL against a
-    # ``transcript_text`` that forwarded ``trailing_space=False``.
-    result = TranscriptionResult(text="hello there", duration_seconds=1.0)
+@pytest.mark.parametrize(
+    ("decoded", "delivered"),
+    [("  okay. uh i  went\n", "okay. uh i  went "), ("", ""), (" \n\t", "")],
+)
+def test_the_decoder_text_is_delivered_stripped_with_the_dictation_trailing_space(
+    decoded, delivered
+):
+    # The daemon and ``stenographer transcribe`` both take their text from here,
+    # so the trailing space that keeps consecutive utterances from running
+    # together is decided once. Nothing else in the decoder text changes.
+    result = TranscriptionResult(text=decoded, duration_seconds=1.0)
 
-    assert transcript_text(result) == "Hello there "
-    assert transcript_text(result, raw=True) == "hello there"
+    assert transcript_text(result) == delivered
 
 
 @pytest.mark.parametrize("text", ["hello world", ""])
@@ -146,13 +149,13 @@ def test_measurement_phases_preserve_recognition_and_readiness(text):
         apply_worker_timings(record, WorkerTimings(2, None, None))
         assert record.load_ms is None and record.decode_ms is None
         apply_recognition(record, result)
-        # This is also the retained snapshot when formatting raises.
+        # This is also the retained snapshot when a later phase raises.
         assert record.chars_raw == len(text)
         assert record.recognized_words == (2 if text else 0)
         assert record.asr_audio_s == 2
         assert record.chars_out is None and record.stop_to_ready_ms is None
-        apply_formatting(record, text, started_at=11, ready_at=12)
-        assert record.format_ms == 1000 and record.stop_to_ready_ms == 2000
+        apply_transcript(record, text, ready_at=12)
+        assert record.stop_to_ready_ms == 2000
     assert analytics_metrics(records[0]) == analytics_metrics(records[1])
     record = records[1]
     apply_delivery(record, DeliveryTimings(1, 2, False, True, True), attempted=True, observed_at=15)
@@ -293,7 +296,7 @@ def test_every_phase_is_a_no_op_without_a_record():
     apply_levels(None, np.zeros(4, dtype=np.float32))
     apply_speech(None, 1.0)
     apply_recognition(None, TranscriptionResult(text="hi", duration_seconds=1.0))
-    apply_formatting(None, "hi", started_at=0.0, ready_at=1.0)
+    apply_transcript(None, "hi", ready_at=1.0)
     apply_worker_timings(None, WorkerTimings(1.0, None, None))
     apply_worker_timings(UtteranceRecord(utt=1), None)
     apply_delivery(None, DeliveryTimings(1.0, None, None), attempted=True, observed_at=1.0)
@@ -308,18 +311,18 @@ def test_every_phase_is_a_no_op_without_a_record():
 
 
 def test_one_utterance_logs_exactly_one_summary_line(caplog):
-    record = UtteranceRecord(utt=9, mode="hold", outcome="DELIVERED", total_ms=1234.5)
+    record = UtteranceRecord(utt=9, outcome="DELIVERED", total_ms=1234.5)
     with caplog.at_level(logging.INFO, logger="stenographer.lib.transcribe.pipeline"):
         log_summary(record)
 
     assert [r.getMessage() for r in caplog.records] == [
-        "pipeline: utterance utt=9 mode=hold outcome=DELIVERED total_ms=1234.5"
+        "pipeline: utterance utt=9 outcome=DELIVERED total_ms=1234.5"
     ]
 
 
 def test_delivery_counts_only_the_words_that_actually_got_that_far():
     copied_only = UtteranceRecord(utt=1, stopped_at=10.0)
-    apply_formatting(copied_only, "hello there ", started_at=10.0, ready_at=10.5)
+    apply_transcript(copied_only, "hello there ", ready_at=10.5)
     apply_delivery(
         copied_only, DeliveryTimings(1.0, 2.0, False, copied=True), attempted=True, observed_at=11.0
     )
@@ -331,7 +334,7 @@ def test_delivery_counts_only_the_words_that_actually_got_that_far():
     assert copied_only.release_wait_ms == 2.0
 
     failed = UtteranceRecord(utt=2, stopped_at=10.0)
-    apply_formatting(failed, "hello there ", started_at=10.0, ready_at=10.5)
+    apply_transcript(failed, "hello there ", ready_at=10.5)
     apply_delivery(failed, DeliveryTimings(1.0, None, None), attempted=True, observed_at=11.0)
     assert failed.copied_words is None
     assert failed.chord_words is None
@@ -340,7 +343,7 @@ def test_delivery_counts_only_the_words_that_actually_got_that_far():
 
 def test_a_file_run_has_no_stop_boundary_to_measure_against():
     record = UtteranceRecord(utt=1, source="file")
-    apply_formatting(record, "hello ", started_at=10.0, ready_at=10.5)
+    apply_transcript(record, "hello ", ready_at=10.5)
     apply_delivery(
         record,
         DeliveryTimings(1.0, None, None, copied=True, chord_sent=True),
@@ -348,7 +351,6 @@ def test_a_file_run_has_no_stop_boundary_to_measure_against():
         observed_at=11.0,
     )
 
-    assert record.format_ms == 500
     assert record.stop_to_ready_ms is None
     assert record.chord_words == 1
     assert record.stop_to_chord_ms is None

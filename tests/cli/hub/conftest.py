@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from stenographer.cli.hub import handler
 from stenographer.cli.hub.session_titles import THREAD_NAME
 from stenographer.lib.refine import client
 from stenographer.lib.refine.errors import RefineTransportError
@@ -20,6 +21,12 @@ def utc(monkeypatch):
     yield
     monkeypatch.undo()
     time.tzset()
+
+
+@pytest.fixture(autouse=True)
+def _no_release_check(monkeypatch):
+    """Stub the release check: a release build asks GitHub at each hub start."""
+    monkeypatch.setattr(handler, "notify_newer_release", lambda _platform: None)
 
 
 @pytest.fixture(autouse=True)

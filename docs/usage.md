@@ -5,23 +5,12 @@
 This guide covers the settings and commands you may want after the first run.
 For the shortest path from install to dictation, see the [README](../README.md).
 If overlay backend imports fail, reinstall using the README installation method.
-If spectrum calibration reports "room noise changed during calibration; keep the
-room quiet and retry", repeat it in a quiet room.
 
 ## Configure a different workflow
 
-Run the setup wizard to review the hotkey, audio, ASR, feedback, and refine settings:
-
-```sh
-stenographer setup
-```
-
-For common settings only, use `stenographer setup --quick`. The wizard can
-check the microphone, clipboard, model, and input permissions, and offers the
-separate ASR model download. Nothing is downloaded until you
-choose it. Use hub Settings or the configuration file for the remaining settings.
-Spectrum calibration records only the quiet room, and both wizards skip it and
-keep the current floor when the overlay is off.
+Change settings in [hub Settings](hub.md) or in the configuration file. Type a
+hotkey as `KEY_*` names, joined with `+` for a chord. `stenographer doctor`
+checks the microphone, clipboard, model, and input permissions.
 
 ## Build the speech model
 
@@ -65,14 +54,12 @@ Set `STENOGRAPHER_CONFIG` to use a different file. Otherwise, when
 `XDG_CONFIG_HOME` is set, the file is
 `$XDG_CONFIG_HOME/stenographer/config.toml`.
 
-For example, use toggle mode, keep Escape as the cancel key, and hide the
-lifecycle pill:
+For example, set the dictation key, keep Escape as the cancel key, and hide
+the lifecycle pill:
 
 ```toml
 [stenographer.hotkey]
-binding = "KEY_RIGHTCTRL"          # Agent profile
-general_binding = "KEY_RIGHTALT"  # General profile
-mode = "toggle"              # hybrid, hold, or toggle
+binding = "KEY_RIGHTALT"          # dictation key
 cancel_binding = "KEY_ESC"  # "" disables cancellation
 
 [stenographer.feedback]
@@ -84,21 +71,20 @@ monitor under the pointer. It slides as needed to stay fully on that monitor, an
 it stays still until it hides. On X11 and other Wayland compositors, or if the
 pointer position is not available, it opens at the bottom center of the screen.
 
-Hybrid mode is the default for both profile bindings. Right Ctrl selects Agent;
-Right Alt selects General. Tap either to latch a recording, or hold it while
-speaking and release to stop. In hold mode only the held press records; in
-toggle mode press once to start and again to stop. Agent, General, and cancel
-chords cannot be equal or subsets of one another.
+The default dictation key is Right Alt. Press it to start a recording and press
+it again to stop. Releasing the key does nothing. A recording that you do not
+stop ends after 10 minutes, and its text is pasted. The dictation chord and the
+cancel chord cannot be equal or subsets of one another.
 
-Save changes through the CLI when possible: comments and settings the CLI does
-not know about are preserved. Restart the service after saving:
+When hub Settings saves the file, it keeps comments and settings that
+Stenographer does not know about. Restart the service after saving:
 
 ```sh
 systemctl --user restart stenographer.service
 ```
 
-`stenographer setup --default` writes annotated defaults without prompting and
-backs up the previous configuration first.
+The Defaults dialog of the hub Checks tab writes annotated defaults and backs up
+the previous configuration first.
 
 ## Cancel a dictation
 
@@ -106,10 +92,6 @@ Press Escape while recording or while the result is being delivered. The audio
 and transcript are discarded, and nothing is pasted. The focused application
 still receives the Escape keypress. If cancellation happens during ASR decode,
 the run finishes at the next decode boundary, but the result is still discarded.
-If Agent's unrefined transcript is being copied when you cancel, the rewrite is
-not copied, and your previous clipboard item comes back.
-
-The formatter capitalizes the pronoun `i`, including when surrounded by punctuation.
 
 Invalid binding errors identify the affected `hotkey` setting.
 
@@ -127,14 +109,8 @@ is dropped. If delivery stops before the paste, the saved item comes back
 without the wait. The primary selection keeps the transcript. The saved item is held in memory only
 until it is restored, and it is never logged.
 
-When Agent changes the text and `copy_original` is enabled, the app attempts
-to copy the original immediately before the rewritten text. This copy is best
-effort. A clipboard history manager can therefore list the original, then the
-rewrite, and then your previous item again. General never copies the original.
-
 ```toml
 [stenographer.delivery]
-copy_original = true      # Agent only
 restore_clipboard = true
 ```
 
@@ -250,6 +226,11 @@ refine is on, it asks the refine model for a title of each recording that it
 saves and each file job that finishes, and `g` in the Library asks for one
 session. See [titles](hub.md#titles).
 
+Each time the hub of a release build, or of a source build with a release
+tag in its history, opens, it also asks GitHub for the newest release tag. The
+request carries no text, audio, or settings, and it downloads nothing. See [new
+releases](hub.md#new-releases). The dictation daemon never makes this request.
+
 It cleans filler words and self-corrections out of each transcript through a
 local Ollama model. The default is `gemma4:e2b`, about a 7.2 GB download;
 Model reasoning is always disabled. See
@@ -308,7 +289,7 @@ stenographer devices
 
 It lists the PipeWire sources that can record, one per line: the source name,
 then its description; `*` marks the default source. Monitors of outputs are not
-listed. Save a source name as `audio.input_device` (setup, or the Microphone row of
+listed. Save a source name as `audio.input_device` (the Microphone row of
 the hub Settings), or leave it empty to follow the default microphone. The
 values `pipewire`, `default`, and `pulse` also mean the default microphone. A
 number is a device index from an older version: it also means the default

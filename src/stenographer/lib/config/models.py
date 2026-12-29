@@ -6,10 +6,8 @@ from __future__ import annotations
 import pathlib
 import tomllib
 from dataclasses import asdict, dataclass, fields
-from itertools import combinations
 
 from stenographer.lib.config.constants import (
-    ALLOWED_HOTKEY_MODES,
     DEFAULT_SOUND_PACK,
     MAX_SPECTRUM_FLOOR_DBFS,
     MAX_VOCABULARY_TERM_CHARS,
@@ -22,7 +20,7 @@ from stenographer.lib.config.errors import ConfigError
 from stenographer.lib.contracts.constants import SPECTRUM_BANDS
 from stenographer.lib.hotkey.binding import parse_binding
 from stenographer.lib.hotkey.errors import BindingError
-from stenographer.lib.hotkey.keycodes import CODE_NAMES, KEY_CODES
+from stenographer.lib.hotkey.keycodes import KEY_CODES
 from stenographer.lib.platform import current_platform
 from stenographer.lib.refine.endpoints import validated_host
 from stenographer.lib.refine.prompt import DEFAULT_MODEL
@@ -30,17 +28,10 @@ from stenographer.lib.refine.prompt import DEFAULT_MODEL
 
 @dataclass(frozen=True)
 class HotkeyConfig:
-    """Shared trigger behavior with one binding per built-in refine profile.
+    """The dictation trigger and the cancel key."""
 
-    ``binding`` retains its historic name for configuration compatibility. It
-    is the Agent binding; old partial configurations therefore acquire the
-    universal default profile without a migration.
-    """
-
-    binding: str = "KEY_RIGHTCTRL"
+    binding: str = "KEY_RIGHTALT"
     cancel_binding: str | None = "KEY_ESC"
-    mode: str = "hybrid"
-    general_binding: str = "KEY_RIGHTALT"
 
 
 @dataclass(frozen=True)
@@ -73,9 +64,8 @@ class RefineConfig:
 
 @dataclass(frozen=True)
 class DeliveryConfig:
-    """The clipboard around a paste: the Agent original copy and the restore."""
+    """The clipboard around a paste: the restore of the previous item."""
 
-    copy_original: bool = True
     restore_clipboard: bool = True
 
 
@@ -133,7 +123,6 @@ class Config:
         if not isinstance(table, dict):
             raise ConfigError(path, "stenographer", f"must be a table, got {type(table).__name__}")
         merged = _merge(asdict(cls.defaults()), table)
-        _migrate_hotkey_defaults(merged, table, path)
         for field in fields(cls):
             name = field.name
             if not isinstance(merged[name], dict):
@@ -209,12 +198,6 @@ class _Reader:
         self._in_range(key, value, lo, hi)
         return float(value)
 
-    def choice(self, key: str, allowed: frozenset[str]) -> str:
-        value = self.str(key)
-        if value not in allowed:
-            raise self._err(key, f"must be one of {sorted(allowed)}, got {value!r}")
-        return value
-
     def spectrum_floor(self, key: str) -> SpectrumFloor:
         value = self.table.get(key)
         if isinstance(value, int | float) and not isinstance(value, bool):
@@ -247,14 +230,10 @@ def _build_hotkey(table: dict, path: pathlib.Path) -> HotkeyConfig:
     binding = r.str("binding")
     if not binding:
         raise ConfigError(path, "hotkey.binding", "must be non-empty")
-    general_binding = r.str("general_binding")
-    if not general_binding:
-        raise ConfigError(path, "hotkey.general_binding", "must be non-empty")
     cancel_binding = r.optional_str("cancel_binding")
     keys = current_platform().keys()
     for name, value in (
         ("binding", binding),
-        ("general_binding", general_binding),
         ("cancel_binding", cancel_binding),
     ):
         if value is not None:
@@ -264,13 +243,8 @@ def _build_hotkey(table: dict, path: pathlib.Path) -> HotkeyConfig:
                 raise ConfigError(
                     path, f"hotkey.{name}", str(exc).removeprefix("hotkey.binding: ")
                 ) from exc
-    _validate_binding_overlap(path, binding, general_binding, cancel_binding)
-    return HotkeyConfig(
-        binding,
-        cancel_binding,
-        r.choice("mode", ALLOWED_HOTKEY_MODES),
-        general_binding,
-    )
+    _validate_binding_overlap(path, binding, cancel_binding)
+    return HotkeyConfig(binding, cancel_binding)
 
 
 def _binding_tokens(binding: str) -> frozenset[tuple[str, int | str]]:
@@ -284,67 +258,18 @@ def _binding_tokens(binding: str) -> frozenset[tuple[str, int | str]]:
     return frozenset(tokens)
 
 
-def _validate_binding_overlap(
-    path: pathlib.Path,
-    agent: str,
-    general: str,
-    cancel: str | None,
-) -> None:
-    """Reject equal/subset chords whose edges cannot be selected unambiguously."""
+def _validate_binding_overlap(path: pathlib.Path, binding: str, cancel: str | None) -> None:
+    """Reject equal/subset chords whose edges cannot be told apart."""
 
-    bindings = [("binding", agent), ("general_binding", general)]
-    if cancel is not None:
-        bindings.append(("cancel_binding", cancel))
-    parsed = [(name, _binding_tokens(value)) for name, value in bindings]
-    for index, (left_name, left) in enumerate(parsed):
-        for right_name, right in parsed[index + 1 :]:
-            if left <= right or right <= left:
-                raise ConfigError(
-                    path,
-                    f"hotkey.{right_name}",
-                    f"overlap with hotkey.{left_name}: equal/subset chords are ambiguous",
-                )
-
-
-def _migrate_hotkey_defaults(merged: dict, overlay: dict, path: pathlib.Path) -> None:
-    """Give old partial configs a non-conflicting General chord.
-
-    Before profiles, ``binding`` could itself be Right Alt. Keep it as the
-    Agent binding after upgrade. If no explicit General binding exists, select
-    the normal Right Alt default unless it overlaps Agent or cancel. Then use
-    the first conservative fallback.
-    """
-
-    raw_hotkey = overlay.get("hotkey")
-    if not isinstance(raw_hotkey, dict) or "general_binding" in raw_hotkey:
+    if cancel is None:
         return
-    hotkey = merged["hotkey"]
-    occupied = [
-        _binding_tokens(value)
-        for value in (hotkey.get("binding"), hotkey.get("cancel_binding"))
-        if isinstance(value, str) and value
-    ]
-    preferred = (
-        "KEY_RIGHTALT",
-        "KEY_RIGHTCTRL",
-        *(f"KEY_F{number}" for number in range(12, 0, -1)),
-    )
-    canonical = tuple(
-        name for _code, name in sorted(CODE_NAMES.items()) if name.startswith(("KEY_", "BTN_"))
-    )
-    candidates = tuple(dict.fromkeys((*preferred, *canonical)))
-    for size in (1, 2):
-        for names in combinations(candidates, size):
-            candidate = "+".join(names)
-            chord = _binding_tokens(candidate)
-            if all(not (chord <= other or other <= chord) for other in occupied):
-                hotkey["general_binding"] = candidate
-                return
-    raise ConfigError(
-        path,
-        "hotkey.general_binding",
-        "no non-overlapping implicit General binding is available; configure one explicitly",
-    )
+    left, right = _binding_tokens(binding), _binding_tokens(cancel)
+    if left <= right or right <= left:
+        raise ConfigError(
+            path,
+            "hotkey.cancel_binding",
+            "overlap with hotkey.binding: equal/subset chords are ambiguous",
+        )
 
 
 def _build_audio(table: dict, path: pathlib.Path) -> AudioConfig:
@@ -428,7 +353,6 @@ def _build_live(table: dict, path: pathlib.Path) -> LiveConfig:
 def _build_delivery(table: dict, path: pathlib.Path) -> DeliveryConfig:
     r = _Reader(table, path, "delivery")
     return DeliveryConfig(
-        copy_original=r.bool("copy_original"),
         restore_clipboard=r.bool("restore_clipboard"),
     )
 

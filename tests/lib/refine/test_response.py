@@ -197,7 +197,7 @@ def test_a_reply_that_is_not_truncated_is_accepted(done_reason):
         ("can you buy 2 of them actually 3 of them", "Can you buy 3 of them?"),
         (
             "we need 3 mics 2 stands and 4 cables actually not the cables",
-            "We need:\n- 3 mics\n- 2 stands",
+            "We need 3 mics and 2 stands.",
         ),
         ("the meeting is at 6 in the main hall no wait 7", "The meeting is at 7 in the main hall."),
         ("lets do it at 2 no 3 no wait 4", "Let's do it at 4."),

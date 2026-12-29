@@ -40,7 +40,7 @@ def _open_uinput() -> evdev.UInput:
         pytest.skip(f"/dev/uinput not usable: {exc}")
 
 
-def test_uinput_loopback_drives_start_then_stop(monkeypatch):
+def test_uinput_loopback_drives_one_start_per_press(monkeypatch):
     ui = _open_uinput()
     node = ui.device.path
     try:
@@ -52,32 +52,27 @@ def test_uinput_loopback_drives_start_then_stop(monkeypatch):
     monkeypatch.setattr(hotkey_module, "auto_detect_paths", lambda: [node])
 
     starts: list[int] = []
-    stops: list[int] = []
     listener = EvdevHotkeyListener(
         lock=threading.RLock(),
-        bindings={"default": parse_binding("KEY_RIGHTALT", EvdevKeyTable())},
-        on_binding_start=lambda _name: starts.append(1),
-        on_binding_stop=lambda _name: stops.append(1),
+        binding=parse_binding("KEY_RIGHTALT", EvdevKeyTable()),
+        on_binding_start=lambda: starts.append(1),
     )
     listener.start()
     try:
         time.sleep(0.5)  # let the reader attach to the node
-        ui.write(evdev.ecodes.EV_KEY, _BINDING, 1)
-        ui.syn()
-        time.sleep(0.2)
-        ui.write(evdev.ecodes.EV_KEY, _BINDING, 0)
-        ui.syn()
-        time.sleep(0.2)
+        for value in (1, 0, 1, 0):
+            ui.write(evdev.ecodes.EV_KEY, _BINDING, value)
+            ui.syn()
+            time.sleep(0.2)
     finally:
         listener.stop()
         ui.close()
 
-    assert starts == [1], "rising edge must fire on_start exactly once"
-    assert stops == [1], "falling edge must fire on_stop exactly once"
+    assert starts == [1, 1], "each press must fire on_start exactly once"
 
 
-def test_destroying_held_uinput_drives_one_stop_and_releases_guard(monkeypatch):
-    """A disappearing HID must contribute a final falling edge.
+def test_destroying_held_uinput_releases_guard(monkeypatch):
+    """A disappearing HID must release the keys that it held.
 
     Regression guard: there is deliberately no key-up. Closing the real uinput
     device destroys its read-back node while the binding remains held.
@@ -93,23 +88,16 @@ def test_destroying_held_uinput_drives_one_stop_and_releases_guard(monkeypatch):
     monkeypatch.setattr(hotkey_module, "auto_detect_paths", lambda: [node])
 
     starts: list[int] = []
-    stops: list[int] = []
     started = threading.Event()
-    stopped = threading.Event()
 
-    def on_start(_name: str) -> None:
+    def on_start() -> None:
         starts.append(1)
         started.set()
 
-    def on_stop(_name: str) -> None:
-        stops.append(1)
-        stopped.set()
-
     listener = EvdevHotkeyListener(
         lock=threading.RLock(),
-        bindings={"default": parse_binding("KEY_RIGHTALT", EvdevKeyTable())},
+        binding=parse_binding("KEY_RIGHTALT", EvdevKeyTable()),
         on_binding_start=on_start,
-        on_binding_stop=on_stop,
     )
     listener.start()
     try:
@@ -119,14 +107,10 @@ def test_destroying_held_uinput_drives_one_stop_and_releases_guard(monkeypatch):
         assert started.wait(1.0), "held binding did not drive its rising edge"
 
         ui.close()
-        assert stopped.wait(1.0), "device loss did not promptly drive its falling edge"
-        guard_started = time.monotonic()
-        assert listener.wait_binding_released(timeout=0.25)
-        assert time.monotonic() - guard_started < 0.25
+        assert listener.wait_binding_released(timeout=1.0), "device loss did not release the key"
         time.sleep(0.2)
     finally:
         listener.stop()
         ui.close()
 
     assert starts == [1], "held binding must fire on_start exactly once"
-    assert stops == [1], "device loss must fire on_stop exactly once"

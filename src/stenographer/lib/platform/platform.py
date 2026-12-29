@@ -7,7 +7,6 @@ if TYPE_CHECKING:
     import threading
     from collections.abc import Callable, Mapping
     from pathlib import Path
-    from typing import TextIO
 
     from stenographer.lib.platform.command_runner import CommandRunner
     from stenographer.lib.platform.ffmpeg_decoder import FfmpegDecoder
@@ -57,14 +56,11 @@ class Platform(Protocol):
         self,
         *,
         lock: threading.RLock,
-        bindings: dict[str, frozenset[int]],
-        on_binding_start: Callable[[str], None],
-        on_binding_stop: Callable[[str], None],
+        binding: frozenset[int],
+        on_binding_start: Callable[[], None],
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> HotkeyListener: ...
-
-    def capture_binding(self, stdin: TextIO, *, timeout: float) -> str: ...
 
     # --- output ---
     def key_injector(self) -> KeyInjector: ...
@@ -98,6 +94,10 @@ class Platform(Protocol):
 
     def command_runner(self) -> CommandRunner:
         """Run host commands to completion, for the explicit ASR model build."""
+        ...
+
+    def redirect_target(self, url: str) -> str:
+        """The URL that one HEAD request to *url* redirects to; empty when it fails."""
         ...
 
     # --- process / lifecycle ---

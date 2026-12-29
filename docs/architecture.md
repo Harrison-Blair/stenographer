@@ -13,7 +13,7 @@ their existing paths in `assets/`.
 - `config/`: frozen models, defaults, validation, preservation, backups,
   conflict detection, and saving. No configuration migration is needed.
 - `audio/`, `hotkey/`, and `transcribe/`: recording and measurements, binding
-  vocabulary, session/cancel chord tracking, ASR workers, formatting, and
+  vocabulary, session/cancel chord tracking, ASR workers, and
   utterance records.
 - `live/`: live phrase segmentation, the speaker line rule shared by Record,
   file jobs, and reprocessing, session coordination, and private audio and
@@ -21,7 +21,7 @@ their existing paths in `assets/`.
 - `files/` and `sessions/`: the serial file transcription queue and media
   decoding, and saved sessions with their revisions, search, reprocessing,
   export, and playback audio.
-- `refine/`: the local-model cleanup stage between formatting and
+- `refine/`: the local-model cleanup stage between transcription and
   delivery — pure request building, response parsing and the output guard, the
   Ollama client, and the refiner behind a protocol whose null implementation is
   what a disabled stage gets. It is the one domain that makes a network call
@@ -32,6 +32,7 @@ their existing paths in `assets/`.
   telemetry, and exactly-once utterance completion. The CLI injects a status sink.
 - `analytics/`, `diagnostics/`, and `logging/`: numeric history, core
   capability checks and collection, and private logging.
+- `updates/`: the release check that the hub runs at each start.
 - `platform/`: host service contracts and the lazy Linux provider, including
   speaker separation in a helper process.
 
@@ -50,8 +51,7 @@ when their command runs.
 
 Commands own their prompts, terminal output, consent, and follow-up actions.
 `cli/run/` owns startup and its banner. `cli/hub/` owns the terminal hub,
-including the Record screen and its session controls. `cli/setup/` owns quick/default setup and calibration
-prompts; `cli/sounds/` owns interactive pack selection and preview.
+including the Record screen and its session controls. `cli/sounds/` owns interactive pack selection and preview.
 The model download and stats operations have their own subcommand packages.
 `cli/shared/` owns cross-command support for capability reports, terminal
 handling, and shared TUI styles.
@@ -63,7 +63,7 @@ ordering. `overlay/supervision/` owns mailbox, restart, and timeout policy;
 `overlay/helper/` owns helper execution and backend selection;
 `overlay/capabilities/` owns the optional-backend probe.
 `overlay/rendering/` owns geometry, frames, animation, and display reduction.
-`overlay/spectrum/` owns visual analysis and calibration, while the speech gate
+`overlay/spectrum/` owns visual analysis, while the speech gate
 remains in `lib/audio/`. Helper logging is isolated in `overlay/logging/`.
 
 `overlay/platform/` owns display providers, helper transport, availability

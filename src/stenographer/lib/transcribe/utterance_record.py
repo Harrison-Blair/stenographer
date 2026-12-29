@@ -22,7 +22,6 @@ class UtteranceRecord:
     #: next utterance after a fast re-press.
     started_at: float = 0.0
     source: str | None = None
-    mode: str | None = None
     outcome: str | None = None
     activate_ms: float | None = None
     press_to_callback_ms: float | None = None
@@ -51,8 +50,6 @@ class UtteranceRecord:
     release_wait_ms: float | None = None
     release_timeout: bool | None = None
     snapshot_ms: float | None = None
-    original_copied: bool | None = None
-    original_copy_ms: float | None = None
     restore_ms: float | None = None
     restored: bool | None = None
     total_ms: float | None = None
@@ -65,7 +62,6 @@ class UtteranceRecord:
     chord_words: int | None = None
     asr_audio_s: float | None = None
     vad_s: float | None = None
-    format_ms: float | None = None
     round_trip_ms: float | None = None
     finalize_ms: float | None = None
     stop_to_ready_ms: float | None = None

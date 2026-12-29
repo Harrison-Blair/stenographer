@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="stenographer",
-        description="Local, offline push-to-talk dictation.",
+        description="Local, offline dictation.",
     )
     parser.add_argument("--version", action="version", version=__version__)
 
@@ -33,7 +33,6 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser(
         "devices", help="List audio input devices.", description="List audio input devices."
     )
-    _setup(subparsers)
     _sounds(subparsers)
     _completion(subparsers)
     _stats(subparsers)
@@ -43,28 +42,10 @@ def build_parser() -> argparse.ArgumentParser:
 def _transcribe(subparsers) -> None:
     transcribe = subparsers.add_parser("transcribe", help="Transcribe an audio file.")
     transcribe.add_argument("file", help="Path to the audio file to transcribe.")
-    transcribe.add_argument("--raw", action="store_true", help="Emit the unformatted transcript.")
     transcribe.add_argument(
         "--refine",
         action="store_true",
         help="Clean the transcript through the configured local Ollama model.",
-    )
-
-
-def _setup(subparsers) -> None:
-    setup = subparsers.add_parser(
-        "setup", help="Interactively review configuration and capabilities."
-    )
-    setup_mode = setup.add_mutually_exclusive_group()
-    setup_mode.add_argument(
-        "--quick",
-        action="store_true",
-        help="Configure the hotkey, microphone, and feedback essentials only.",
-    )
-    setup_mode.add_argument(
-        "--default",
-        action="store_true",
-        help="Write the annotated default configuration without prompting.",
     )
 
 

@@ -12,6 +12,21 @@ While the hub is open, only the hub writes to the terminal. Log lines and the
 output of its child processes stay off the screen, and the log file still
 receives every record.
 
+## New releases
+
+Each time the hub opens, it sends one request to GitHub for the newest release
+tag, with the system `curl` and a limit of 5 seconds. If a newer release exists,
+a desktop notification names it and gives the command to run:
+
+- A release build: the [install command](../README.md#quick-install).
+- A build from source: `git pull && scripts/reinstall.sh`, to run in your source
+  folder. The check compares the release that the build is based on.
+
+Nothing installs by itself, and the notification shows at each start until you
+update. The request runs in the background: when it fails, for example offline,
+the hub shows no message. A run from a checkout, or a build from a clone without
+release tag in its history, does not check.
+
 ## Screens and keys
 
 Press `1`, `2`, or `3`, or click its name in the top line, to show a
@@ -329,6 +344,9 @@ Limits:
 - With headphones there is no echo to remove. Turn the filter off to save CPU time.
 - The filter does not remove your voice from system audio, for example a call
   that plays your own voice back.
+- A busy computer can lose audio. stenographer corrects a loss of more than 0.05 s
+  in total, 30 to 60 s later. Until then, words from the speakers can get into the
+  microphone transcript.
 
 ### Speaker labels
 
@@ -361,7 +379,10 @@ created only for sources that were active during the session:
 
 - `mic.flac` and `system.flac` contain 16 kHz, mono, FLAC `PCM_24` audio.
   Audio is flushed as the session runs. A source that is off during part of
-  the session has silence for that time in its file.
+  the session has silence for that time in its file. A source that loses more
+  than 0.05 s of audio in total gets a silence of the lost length 30 to 60 s
+  later, also with the Echo filter off. The silence can interrupt a word. Line
+  times after it are right again.
 - `transcript.jsonl` contains one JSON object per recognized phrase. Each
   object has `start`, `end`, `wall` (UTC), `source`, `speaker_id`, `label`, and
   `text` fields. Speaker rename events are also recorded.
@@ -610,9 +631,9 @@ page that edits `config.toml` in six groups:
 
 | Group | Settings |
 | --- | --- |
-| Keys | Agent key, General key, Cancel key, Hotkey mode |
+| Keys | Dictation key, Cancel key |
 | Audio | Microphone, Volume, Sound pack, Overlay |
-| Text | Vocabulary, Copy original, Restore clipboard |
+| Text | Vocabulary, Restore clipboard |
 | Refine | Refine, Host, Model |
 | Recording | Echo filter, Meter floor dBFS |
 | System | Usage history, Idle unload |
@@ -630,7 +651,7 @@ marks the selected row. The controls are:
 | Toggle | `(●) on`, `( ) off` | `space` or `enter` flips it. |
 | Number | `900 s` | `enter` opens an input in the row; it refuses letters. |
 | Text | `http://127.0.0.1:11434` | `enter` opens an input in the row. |
-| Choice | `hybrid ▾` | `enter` opens the list of allowed values. |
+| Choice | `minimal-ui ▾` | `enter` opens the list of allowed values. |
 | Device | `Default input ▾` | `enter` lists the devices of the sound server. |
 | List | `[enter] Edit list… 3 terms` | `enter` opens the Vocabulary editor. |
 
@@ -685,14 +706,11 @@ its current settings.
 
 | Setting | Key | What it does |
 | --- | --- | --- |
-| Agent key | `hotkey.binding` | The dictation binding for agent-directed dictation and its cleanup. |
+| Dictation key | `hotkey.binding` | The binding that starts and stops a dictation. |
 | Cancel key | `hotkey.cancel_binding` | The global cancel key of dictation. Blank disables it. |
-| Hotkey mode | `hotkey.mode` | The hotkey behavior: hold, toggle, or hybrid. |
-| General key | `hotkey.general_binding` | The dictation binding for ordinary transcript cleanup. |
 | Volume | `feedback.volume` | The playback volume of dictation feedback sounds. `0` is silent. |
 | Overlay | `feedback.overlay` | Shows the best-effort status overlay of dictation. |
 | Sound pack | `feedback.sound_pack` | The name of the feedback sound pack. |
-| Copy original | `delivery.copy_original` | For the Agent key, and only when cleanup changed the text, copies the original transcript too. |
 | Restore clipboard | `delivery.restore_clipboard` | Restores the previous clipboard item after dictation delivers its text. |
 | Usage history | `analytics.enabled` | Stores local numeric usage history of dictation and `stenographer transcribe`, with local resource use during utterances. No audio or transcript text is stored. |
 | Microphone | `audio.input_device` | The PipeWire source name for dictation and Record; the picker lists each microphone by its description. Blank, `pipewire`, `default`, `pulse`, or a number uses the default microphone. Record's `d` key can choose another device for its next recording. |
@@ -725,7 +743,9 @@ selected check with its state word, the result, fix guidance when available,
 `checked HH:MM` and the related path when one applies, and the buttons
 `[f] Fix: …` (for a warning or failure that has a fix), `[t] Test: …` (when
 the area has a test), `[l] Open log`, and `[c] Copy report`. The detail scrolls when it does not fit;
-`[Q] Quick setup…`, `[m] Models…`, and `[D] Defaults…` stay at its bottom. A row of
+`[m] Models…` and `[D] Defaults…` stay at its bottom. A failed check that
+no setting or dialog fixes, such as input access, shows its fix guidance and
+no Fix button. A row of
 buttons that does not fit on one line shows one button on each line.
 
 Checks has no frame of its own inside the Settings frame; in the wide and medium
@@ -746,11 +766,10 @@ no transcript text.
 | `enter` | Narrow tier: show the detail of the selected check. |
 | `escape` | Narrow tier: return from the detail to the list. |
 | `r` | Run the checks again. |
-| `f` | Fix: select the related Settings row, or open the Quick setup or Models dialog. |
+| `f` | Fix: select the related Settings row, or open the Models dialog. A check without either only repeats its fix guidance. |
 | `t` | Test the area of the selected check. |
 | `l` | Open the log. |
 | `c` | Copy the check report. |
-| `shift+q` | Open Quick setup. |
 | `m` | Open Models. |
 | `shift+d` | Open Defaults. |
 
@@ -770,16 +789,11 @@ text, or a field of the log line. The copied report uses the same form.
 
 The dialogs:
 
-- **Quick setup** shows input access, microphone, and hotkey with their state
-  and current value. Press `t` to test the selected step and `e` to open its
-  setting.
 - **Models** shows the speech model with its size, as present or missing.
   Press `enter` on a missing model to build it. One download runs at a time; a
   notice shows when another one is running.
 - **Defaults** writes the default configuration after a confirmation and
   keeps the current file as a timestamped backup.
-
-The `stenographer setup` and `stenographer doctor` commands do not change.
 
 The Record meters use the saved spectrum floor for each new recording. Returning
 to a saved recording refreshes its transcript; deleting that session clears Record.

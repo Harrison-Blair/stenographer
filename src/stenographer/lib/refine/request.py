@@ -20,11 +20,6 @@ from __future__ import annotations
 
 import json
 
-from stenographer.lib.refine.agent_prompt import (
-    FEW_SHOT_EXAMPLES as AGENT_FEW_SHOT_EXAMPLES,
-)
-from stenographer.lib.refine.agent_prompt import SYSTEM_PROMPT as AGENT_SYSTEM_PROMPT
-from stenographer.lib.refine.profiles import RefineProfile
 from stenographer.lib.refine.prompt import (
     FEW_SHOT_EXAMPLES,
     NUM_PREDICT_BASE,
@@ -56,26 +51,19 @@ def num_predict_for(words: int) -> int:
 def build_messages(
     text: str,
     *,
-    profile: RefineProfile = RefineProfile.GENERAL,
     vocabulary: tuple[str, ...] = (),
 ) -> list[dict[str, str]]:
     """The system turn, the few-shot turns, and the utterance to clean.
 
     A non-empty *vocabulary* adds one system turn after the benchmark prompt;
-    an empty one leaves the messages exactly as they were before it existed.
+    an empty one adds nothing.
     """
 
-    if profile is RefineProfile.AGENT:
-        examples = AGENT_FEW_SHOT_EXAMPLES
-        system_prompt = AGENT_SYSTEM_PROMPT
-    else:
-        examples = FEW_SHOT_EXAMPLES
-        system_prompt = SYSTEM_PROMPT
-    messages = [{"role": "system", "content": system_prompt}]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     if vocabulary:
         terms = "\n".join(f"- {term}" for term in vocabulary)
         messages.append({"role": "system", "content": f"{VOCABULARY_INSTRUCTION}\n{terms}"})
-    for spoken, cleaned in examples:
+    for spoken, cleaned in FEW_SHOT_EXAMPLES:
         messages.append({"role": "user", "content": spoken})
         messages.append({"role": "assistant", "content": cleaned})
     messages.append({"role": "user", "content": text})
@@ -88,14 +76,13 @@ def build_chat_body(
     model: str,
     words: int,
     keep_alive: int,
-    profile: RefineProfile = RefineProfile.GENERAL,
     vocabulary: tuple[str, ...] = (),
 ) -> dict[str, object]:
     """The complete ``/api/chat`` body for one utterance."""
 
     return {
         "model": model,
-        "messages": build_messages(text, profile=profile, vocabulary=vocabulary),
+        "messages": build_messages(text, vocabulary=vocabulary),
         "stream": False,
         "think": False,
         "keep_alive": keep_alive,

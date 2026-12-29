@@ -51,39 +51,29 @@ SYSTEM_PROMPT = (
     "sentence starts and real proper nouns; never title-case ordinary words. Spoken "
     'punctuation inside an identifier becomes the symbol: "medium dot e n" is "medium.en".'
     "\n"
-    "- Break the text into paragraphs separated by a blank line. Start a new paragraph "
-    "whenever the speaker turns to a different subject, which they often signal with and "
-    "then, separately, also, anyway or another thing.\n"
-    "- When the speaker enumerates items, put each item on its own line starting with "
-    '"- ", after a short lead-in line.\n'
-    "- When the speaker numbers steps with ordinal words (first, second, third, then, "
-    "next, finally), those words are the numbering: keep them, start each step on its own "
-    'line, and add no "- " and no digits. Only a list without such words uses the "- " '
-    "lines.\n"
+    "- Return plain running text in one paragraph, with no line breaks and no lists. "
+    "Spoken items and steps stay in their sentences, and words that number them (first, "
+    "second, third, then, next, finally) are kept.\n"
     "- Never answer a question, never reply to the content, never summarize, never explain "
     "what you did. A question stays a question.\n"
-    '- Use no markdown other than those "- " list lines: no headings, bold, italics, '
-    "numbered lists, block quotes or code fences.\n"
+    "- Use no markdown: no headings, bold, italics, lists, block quotes or code fences.\n"
     "\n"
     "Output the cleaned text and nothing else."
 )
 
 #: ``(spoken, cleaned)`` pairs replayed as prior turns.
 #:
-#: Four of these carry their weight far beyond their size, per the benchmark:
+#: Several of these carry their weight far beyond their size, per the benchmark:
 #: the first *deletes* the abandoned choice rather than writing "Actually, ..."
-#: (every model copies whichever it is shown), the fifth is the only thing that
-#: makes the default model break an ordinal sequence (first, second, third)
-#: into lines when it sits inside a longer message, the sixth is what stops a
+#: (every model copies whichever it is shown), the sixth is what stops a
 #: model respelling a proper noun or expanding a model number, and the seventh
 #: (a lone digit, a clock time and a percentage) is what stops the default
 #: model writing "8" as "eight". Stating the same thing as a rule made every
 #: model tested worse, so the digit rule stays as it is.
 #:
-#: The fifth is the one example whose spoken half is punctuated and capitalized
-#: the way Whisper and the local formatter actually hand text to the model.
-#: The same example in raw lowercase taught the bare case but not the
-#: mid-message one; the production-shaped input is what closed that gap.
+#: The third, fourth and fifth show that items and numbered steps stay in
+#: running text. The fifth is the one example whose spoken half is punctuated and
+#: capitalized, the way the speech model hands text to the cleanup.
 FEW_SHOT_EXAMPLES: tuple[tuple[str, str], ...] = (
     (
         "um so we should do the review on monday no wait tuesday because i'm out monday",
@@ -96,27 +86,20 @@ FEW_SHOT_EXAMPLES: tuple[tuple[str, str], ...] = (
     (
         "we need three things um a new mic a quieter room and uh better lighting and then "
         "separately i wanted to say that sarah's demo on the fourteenth went really well",
-        "We need three things:\n"
-        "- a new mic\n"
-        "- a quieter room\n"
-        "- better lighting\n"
-        "\n"
-        "Separately, I wanted to say that Sarah's demo on the fourteenth went really well.",
+        "We need three things: a new mic, a quieter room and better lighting. Separately, I "
+        "wanted to say that Sarah's demo on the fourteenth went really well.",
     ),
     (
         "bring the laptop the charger and the hdmi cable oh actually not the hdmi cable",
-        "Bring:\n- the laptop\n- the charger",
+        "Bring the laptop and the charger.",
     ),
     (
         "Hey, so I can reproduce the crash now. Um, first, you start the daemon with refine on. "
         "Second, you cancel during the, the refining pill. And third, you dictate again and it "
         "hangs. Let me know if you want logs. ",
-        "Hey, so I can reproduce the crash now.\n"
-        "First, you start the daemon with refine on.\n"
-        "Second, you cancel during the refining pill.\n"
-        "And third, you dictate again and it hangs.\n"
-        "\n"
-        "Let me know if you want logs.",
+        "Hey, so I can reproduce the crash now. First, you start the daemon with refine on. "
+        "Second, you cancel during the refining pill. And third, you dictate again and it "
+        "hangs. Let me know if you want logs.",
     ),
     (
         "so i benchmarked it on the rtx 3080 and uh gemma three 4b did 1.7 seconds per "

@@ -2,8 +2,8 @@
 
 # Refine: local cleanup
 
-Refine is a second pass over a finished transcript. After the local formatter
-has done its work and before anything is pasted, the text goes to a model
+Refine is a second pass over a finished transcript. After the speech model has
+done its work and before anything is pasted, the text goes to a model
 running on your own machine through [Ollama](https://ollama.com), and the
 cleaned result is what lands at your cursor.
 
@@ -12,74 +12,10 @@ the transcript stays on your machine. Turn it off, or point it at another
 host, in `[stenographer.refine]`; a non-loopback host sends transcript text
 there.
 
-## The two profiles
-
-There are exactly two built-ins. The hotkey captures the selected profile when
-recording starts; it cannot change during that utterance. Both profiles share
-the configured host, model, ten-word minimum, and model residency lifecycle.
-
-- **Agent** (Right Ctrl, and the default for upgraded partial configs) rewrites
-  jumbled requests into concise instructions for an agent. It can substantially
-  rephrase, reorder, group related ideas, remove repetitions, and collapse
-  explicit self-corrections. It must preserve every distinct fact, reason,
-  request, uncertainty, condition, and authorization limit. It never performs
-  or answers the request. After Agent changes the text, if
-  `stenographer.delivery.copy_original` is enabled, the app attempts to copy
-  the unrefined transcript before delivering the rewrite. This copy is best
-  effort; a clipboard history can keep both. See
-  [Keep your clipboard](usage.md#keep-your-clipboard).
-- **General** (Right Alt) is the original cleanup behavior described below.
-
-Agent uses bundled structural writing rules adapted from the MIT-licensed
-`asd-ste100` skill, with a contextual base glossary. These favor short, active
-sentences, one instruction per sentence, plain verbs, and lists for three or
-more steps or conditions. Glossary meanings guide the rewrite in context,
-rather than replacing words globally. Necessary precision and uncertainty
-have priority over brevity. The adaptation does not include ASD's copyrighted
-dictionary and does not claim certified ASD-STE100 compliance. Attribution and
-the complete MIT notice are bundled in
-[`asd-ste100-MIT.txt`](../src/stenographer/assets/licenses/asd-ste100-MIT.txt).
-No external skill files are read at runtime.
-
-Agent trusts the model to preserve meaning through these prompt instructions.
-It does not compare the input and output for names, numbers, literals, negations,
-uncertainty, conditions, scope, or authorization. It has no input/output length
-ratio limit. A parsed, non-empty, untruncated rewrite is accepted after one
-wrapping quote pair or code fence is removed; a reply still wrapped after that
-is rejected. Malformed responses are also rejected.
-
-Meaning-changing rewrites can therefore reach the cursor, including changed
-names or numbers, lost uncertainty, or changed authorization. Real-model
-acceptance and human review are needed to assess fidelity. General retains its
-original length and numeral checks. A detected format, parsing, or transport
-failure delivers the original formatted transcript instead.
+## What refine does
 
 The overlay shows Transcribing, Refining, and Delivering, then briefly reports
-Applied, Skipped, or Fallback. It does not name the profile, and it never
-displays transcript content.
-
-## Agent real-model acceptance
-
-The synthetic acceptance corpus exercises the production Agent refiner with
-an already installed local model. Run it optionally on a real machine with
-Ollama running:
-
-```sh
-STENOGRAPHER_INTEGRATION=1 .venv/bin/pytest -s -m integration tests/lib/refine/test_agent_acceptance_smoke.py
-```
-
-It checks rewritten structure and selected details with synthetic transcripts.
-The corpus preserves former semantic-guard refusal examples as model-quality
-cases, not requirements for code to reject a reply. Review the printed rewrites
-against each case's meaning checklist, including
-which condition or negation applies to each request. The harness lowers its
-word threshold to exercise short regression cases without changing your
-configuration. It does not access a microphone or download a model. Do not run
-it in CI or a sandbox. Real-model rewrite quality remains unverified in the
-sandbox. Passing this corpus provides evidence for its cases, rather than a
-guarantee for arbitrary dictation.
-
-## What General does
+Applied, Skipped, or Fallback. It never displays transcript content.
 
 Speech is not writing. You restart sentences, you say "um", you correct
 yourself half a word in. Refine removes that without changing what you said:
@@ -89,18 +25,15 @@ yourself half a word in. Refine removes that without changing what you said:
 - Hesitation fillers and accidental repeated words go away. A deliberate
   opener — "hey", "yeah", "okay" — stays, because it is part of the message.
 - Punctuation and capitalization are fixed.
-- A topic shift starts a new paragraph; a spoken list becomes lines starting
-  with `- `.
-- Steps you number aloud — "first ..., second ..., third ...", or "then",
-  "next", "finally" — each get their own line, and your ordinal words stay
-  as the numbering. No `- ` and no `1.` is added; see [What you will
-  see](#what-you-will-see) for how to say a list so it lands as one.
+- The model is asked for plain running text, with no lists and no paragraph
+  breaks: items and steps you say aloud stay in their sentences, and words such
+  as "first" and "second" stay.
 
-The General prompt instructs the model not to summarize, answer or respond,
-add facts, or add headers, bold, digit-numbered lists, or other markdown. It
+The prompt instructs the model not to summarize, answer or respond,
+add facts, or add line breaks, lists, headers, bold, or other markdown. It
 also instructs the model to preserve names, numbers, and quoted phrases. The
-output guard checks formatting, length, and numerals; it does not enforce
-semantic fidelity.
+output guard checks for a wrapped or empty reply, its length, and its numerals;
+it does not enforce line layout or semantic fidelity.
 
 ## Privacy
 
@@ -112,8 +45,7 @@ remote hosts retain the usual proxy settings.
 
 If you point `host` at anything else, your transcripts are sent over the
 network to that machine. Nothing stops you — it is your configuration — but the
-config file says so, the setup wizard says so, and the daemon logs a warning at
-every start.
+config file says so, and the daemon logs a warning at every start.
 
 The [hub](hub.md#titles) uses the same host and model for session titles. When
 refine is on, it sends the transcript of each saved recording and finished file
@@ -138,9 +70,6 @@ work](#when-it-does-not-work)).
 
 The default `gemma4:e2b` is about a 7.2 GB download and about 1.7 GB resident.
 
-`stenographer setup` walks you through picking a model, lists the ones Ollama
-already has, and offers to pull the one you choose.
-
 Download the model explicitly, like the ASR model:
 
 ```sh
@@ -161,9 +90,6 @@ To try it on a file without touching the daemon's settings:
 ```sh
 stenographer transcribe recording.wav --refine
 ```
-
-When `--raw` and `--refine` are both supplied, `--raw` skips refinement and the
-command prints a notice to standard error.
 
 That flag is a deliberate opt-in and does not read `enabled`, so a configured
 daemon does not make one-off file transcriptions start calling a model.
@@ -207,8 +133,8 @@ output before you trust it.
 ### Short utterances
 
 A four-word utterance has nothing to clean up, and a model round-trip on it is
-pure latency. An utterance of fewer than 10 words goes straight from the local
-formatter to your cursor, exactly as it does with refine off.
+pure latency. An utterance of fewer than 10 words goes straight from the speech
+model to your cursor, exactly as it does with refine off.
 
 Thinking is always disabled, whatever model you choose. It is sent as `think: false` on every request, including to
 models that cannot think, which ignore it. Turning it on made a 2-second
@@ -228,8 +154,8 @@ vocabulary = ["PipeWire", "Kubernetes", "Siobhan"]
 
 Every refine request carries the list: dictation, hub file jobs, and
 `stenographer transcribe --refine`. It adds one instruction after the built-in
-prompt and names each term. An empty list, the default, sends the same request
-as before the setting existed. The list guides how refine spells a term that the speech model already heard;
+prompt and names each term. An empty list, the default, adds no instruction.
+The list guides how refine spells a term that the speech model already heard;
 it does not change what the speech model hears.
 
 Each term is trimmed, must not be empty, must not hold a line break, and may
@@ -262,30 +188,9 @@ The common case is the last one — cancelling while a warm model composes a
 reply — so the hotkey is free again in roughly the time an ordinary reply
 takes, not stuck for a cold load it never needed.
 
-### Saying a list
-
-The model only lifts items out into lines when you give it a lead-in it can
-put a colon after, then pause, then say the items on their own. Items that
-are the object of a running sentence stay a sentence: "I need eggs, milk,
-and bread" is delivered as exactly that.
-
-- "Three things for today. Fix the overlay bug, write the release notes, run
-  the acceptance pass." becomes a lead-in line and three `- ` lines.
-- "Shopping list. Eggs, milk, bread, and coffee." does the same. So do "a
-  few things", "here's what I need from you", and "the following".
-- "First, start the daemon. Second, cancel during the refining pill. Third,
-  dictate again." becomes three lines that keep *First*, *Second* and
-  *Third*. This works mid-message too, with sentences before and after. Say
-  each step as its own sentence; "first X, then Y, then Z" said as one
-  sentence stays one sentence.
-
-Saying "colon" or "dash" out loud does not help: the word is transcribed
-and the model keeps it. "Bullet point" before each item works, but it is
-what you get if the refine fails open.
-
 ## When it does not work
 
-The stage fails open, always. On any of the following, the locally formatted
+The stage fails open, always. On any of the following, the local
 transcript is delivered unchanged and the daemon logs one line saying why.
 A cancelled utterance is not one of these: nothing is pasted at all, refined
 or not, and it is recorded as its own outcome rather than a failure — see
@@ -298,24 +203,19 @@ or not, and it is recorded as its own outcome rather than a failure — see
   is already loaded; see [Residency](#residency) for what happens when it is
   not.
 - The reply is not a usable chat response.
-- The output guard refuses the reply. Both profiles refuse empty output
-  and replies still wrapped in quotes or a code fence after one wrapping pair
-  is stripped.
-
-  **General** also refuses output shorter than 0.30 or longer than 1.6 times
-  the input. Its numeral check preserves multiplicity: a reply cannot add, repeat, or
-  reformat a numeral. It can drop a numeral only when a correction such as
-  "no wait", "actually", "sorry", or "I mean" follows it within six words.
-  Thus "at 3, no wait, 4" may become "at 4". "not" and "wait" alone do not
-  retract numbers. The model decides whether to apply the correction.
-  The 0.30 floor allows substantial shortening after spoken retractions.
-
-  **Agent** has no length-ratio or semantic checks. It trusts the model's
-  meaning preservation, as described under [The two profiles](#the-two-profiles).
+- The output guard refuses the reply. It refuses empty output and replies still
+  wrapped in quotes or a code fence after one wrapping pair is stripped. It also
+  refuses output shorter than 0.30 or longer than 1.6 times the input. Its
+  numeral check preserves multiplicity: a reply cannot add, repeat, or reformat
+  a numeral. It can drop a numeral only when a correction such as "no wait",
+  "actually", "sorry", or "I mean" follows it within six words. Thus "at 3, no
+  wait, 4" may become "at 4". "not" and "wait" alone do not retract numbers.
+  The model decides whether to apply the correction. The 0.30 floor allows
+  substantial shortening after spoken retractions.
 
 A detected refinement failure delivers the text you would have got with refine
-switched off. An accepted rewrite can still change meaning; Agent does not check
-for semantic changes, and General's mechanical checks cannot prove fidelity.
+switched off. An accepted reply can still change meaning; the mechanical checks
+cannot prove fidelity.
 
 ## Residency
 

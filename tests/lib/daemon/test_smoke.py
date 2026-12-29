@@ -8,11 +8,10 @@ window. It cannot be asserted programmatically.
     MANUAL ACCEPTANCE PROCEDURE
     1. Ensure the model is cached (`stenographer model download`) and you are
        in the `input` group with write access to /dev/uinput.
-    2. Set hotkey.mode = "hold". On THREE consecutive cold service starts,
-       focus a text field, press and hold KEY_RIGHTCTRL, and say "Opening words
-       must remain in this transcription" immediately when the start cue
-       sounds. Release the key; each pasted result must retain at least
-       "Opening words must remain".
+    2. On THREE consecutive cold service starts, focus a text field, press
+       KEY_RIGHTALT, and say "Opening words must remain in this transcription"
+       immediately when the start cue sounds. Press the key again; each pasted
+       result must retain at least "Opening words must remain".
     3. Repeat the cold-start check once with feedback.mute=true.
     4. Set a short asr.idle_unload_seconds, complete one dictation, wait for the
        worker to unload, and repeat the immediate-speech check.
@@ -33,7 +32,7 @@ window. It cannot be asserted programmatically.
        the recording pill while all 18 spectrum bars continue. With only steady
        room or fan noise at or below the configured floor, confirm the bars remain
        at their baselines immediately; quiet speech above the floor must still
-       animate them. Release quickly and confirm the same-width
+       animate them. Press again quickly and confirm the same-width
        Transcribing pill appears directly with the border still breathing, then
        loses the border at ready or failure. No Loading model label or amber
        loading dot may appear. If ready arrives during a longer recording, the
@@ -41,21 +40,14 @@ window. It cannot be asserted programmatically.
        repeat after idle unload and confirm it returns. Model loading itself must
        make no sound. Disable or kill the overlay and confirm recording,
        transcription, and delivery still succeed.
-    9. Set hotkey.mode = "toggle". Press KEY_RIGHTCTRL once, confirm the pill
-       animates and the mic records with the key released, speak, press again,
-       and confirm the paste. Then start a recording and keep talking past the
-       600-second cap: the stop cue
-       must fire at the cap and the transcript up to it must be delivered. A
-       press during transcription must do nothing.
-    10. Set hotkey.mode = "hybrid" (the default). Tap KEY_RIGHTCTRL well inside
-       the 0.5-second hybrid threshold: the pill must stay up with the key
-       released. Speak, tap again, and confirm the paste. Then press and hold
-       past the threshold, speak, and release — it must stop on release exactly
-       like hold mode. Confirm a latched recording stops 600 seconds after the
-       PRESS (not after the
-       release), while a hold longer than the cap ends only on release and
-       reports capped=1 in its summary.
-    11. Run the complete opt-in integration suite. All of these checks are the
+    9. Press KEY_RIGHTALT once and release it. Confirm the pill animates and
+       the mic records with the key released. Speak, press again, and confirm
+       the paste. Then press and hold the key, speak, and release: the
+       recording must continue until the next press. Start another recording
+       and keep talking past the 600-second cap: the stop cue must fire at the
+       cap and the transcript up to it must be delivered. A press during
+       transcription must do nothing.
+    10. Run the complete opt-in integration suite. All of these checks are the
        real-machine merge gate; the sandbox-safe unit suite is not a substitute.
 
 The automated tests below use the real default microphone through pw-record

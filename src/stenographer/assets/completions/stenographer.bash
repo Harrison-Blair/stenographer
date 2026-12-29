@@ -8,7 +8,7 @@ _stenographer() {
 
     if ((COMP_CWORD == 1)); then
         mapfile -t COMPREPLY < <(
-            compgen -W 'run transcribe model doctor devices setup sounds stats completion -h --help --version' -- "${cur}"
+            compgen -W 'run transcribe model doctor devices sounds stats completion -h --help --version' -- "${cur}"
         )
         return
     fi
@@ -19,9 +19,6 @@ _stenographer() {
             ;;
         stats)
             mapfile -t COMPREPLY < <(compgen -W 'summary export delete reset --source --since --until --model --app-version --device --outcome --format --output --yes --help -h' -- "${cur}")
-            ;;
-        setup)
-            mapfile -t COMPREPLY < <(compgen -W '-h --help --quick --default' -- "${cur}")
             ;;
         sounds)
             if [[ "${cur}" == -* ]]; then
@@ -48,7 +45,7 @@ _stenographer() {
             ;;
         transcribe)
             if [[ "${cur}" == -* ]]; then
-                mapfile -t COMPREPLY < <(compgen -W '-h --help --raw --refine' -- "${cur}")
+                mapfile -t COMPREPLY < <(compgen -W '-h --help --refine' -- "${cur}")
                 return
             fi
             has_file=0
@@ -59,7 +56,7 @@ _stenographer() {
                 fi
             done
             if ((has_file)); then
-                mapfile -t COMPREPLY < <(compgen -W '-h --help --raw --refine' -- "${cur}")
+                mapfile -t COMPREPLY < <(compgen -W '-h --help --refine' -- "${cur}")
             else
                 mapfile -t COMPREPLY < <(compgen -f -- "${cur}")
                 compopt -o filenames 2>/dev/null || true

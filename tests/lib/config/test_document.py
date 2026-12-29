@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Round-trip rendering and real-filesystem persistence for setup configuration."""
+"""Round-trip rendering and real-filesystem persistence for the configuration."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 import tomlkit
 
 from stenographer.lib.config.defaults import default_toml
-from stenographer.lib.config.document import ConfigDocument
+from stenographer.lib.config.document import ConfigDocument, save_defaults
 from stenographer.lib.config.errors import (
     ConfigChangedError,
     ConfigError,
@@ -57,6 +57,24 @@ def test_render_preserves_comments_order_and_unknown_content(tmp_path):
     assert Config.loads(rendered) == reviewed
 
 
+def test_a_save_keeps_removed_setting_lines(tmp_path):
+    content = (
+        '[stenographer.hotkey]\nbinding = "KEY_F8"\ngeneral_binding = "KEY_F9"\n'
+        "[stenographer.delivery]\ncopy_original = true # old setting\n"
+    )
+    document = _load_document(tmp_path, content)
+    reviewed = replace(
+        document.config, delivery=replace(document.config.delivery, restore_clipboard=False)
+    )
+
+    document.save(reviewed)
+
+    saved = document.path.read_text(encoding="utf-8")
+    assert "copy_original = true # old setting" in saved
+    assert 'general_binding = "KEY_F9"' in saved
+    assert Config.load(document.path) == reviewed
+
+
 def test_save_keeps_the_retired_update_check_key(tmp_path):
     document = _load_document(tmp_path, "[stenographer.feedback]\nupdate_check = false\n")
     reviewed = replace(document.config, asr=replace(document.config.asr, idle_unload_seconds=5))
@@ -72,11 +90,11 @@ def test_render_materializes_every_known_key(tmp_path):
     rendered = _load_document(tmp_path, "").render(Config.defaults())
     root = tomlkit.parse(rendered)["stenographer"]
 
-    assert list(root["hotkey"]) == ["binding", "cancel_binding", "mode", "general_binding"]
+    assert list(root["hotkey"]) == ["binding", "cancel_binding"]
     assert list(root["audio"]) == ["input_device"]
     assert list(root["asr"]) == ["idle_unload_seconds"]
     assert list(root["feedback"]) == ["volume", "overlay", "spectrum_floor_dbfs", "sound_pack"]
-    assert sum(len(root[name]) for name in ("hotkey", "audio", "asr", "feedback")) == 10
+    assert sum(len(root[name]) for name in ("hotkey", "audio", "asr", "feedback")) == 8
 
 
 def test_render_encodes_optional_strings_as_empty_strings(tmp_path):
@@ -95,7 +113,6 @@ def test_render_round_trips_nondefault_production_config(tmp_path):
             defaults.hotkey,
             binding="KEY_F9",
             cancel_binding=None,
-            mode="toggle",
         ),
         audio=replace(
             defaults.audio,
@@ -168,6 +185,53 @@ def test_load_reports_a_file_that_is_not_utf8(tmp_path):
 
     assert "cannot decode as UTF-8" in str(failure.value)
     assert path.read_bytes().endswith(b'caf\xe9"\n')
+
+
+def test_save_defaults_leaves_an_identical_file_untouched(tmp_path):
+    """The configured path is deliberately un-normalized: the result names the resolved
+    target that the save inspected."""
+    (tmp_path / "sub").mkdir()
+    path = tmp_path / "sub" / ".." / "config.toml"
+    # Write bytes because the preservation layer compares the file byte-for-byte.
+    path.write_bytes(default_toml().encode("utf-8"))
+    before = path.stat().st_mtime_ns
+
+    result = save_defaults(path)
+
+    assert (result.path, result.changed, result.backup_path) == (path.resolve(), False, None)
+    assert path.stat().st_mtime_ns == before
+    assert list(tmp_path.glob("config.toml.bak-*")) == []
+
+
+def test_save_defaults_replaces_a_config_too_broken_to_load(tmp_path):
+    path = tmp_path / "config.toml"
+    broken = b"[stenographer.hotkey\nbinding = \n"
+    path.write_bytes(broken)
+
+    result = save_defaults(path)
+
+    assert path.read_text(encoding="utf-8") == default_toml()
+    assert result.backup_path.read_bytes() == broken
+
+
+def test_save_defaults_creates_a_missing_nested_path_without_a_backup(tmp_path):
+    path = tmp_path / "nested" / "deeper" / "config.toml"
+
+    result = save_defaults(path)
+
+    assert (result.path, result.changed, result.backup_path) == (path.resolve(), True, None)
+    assert path.read_text(encoding="utf-8") == default_toml()
+
+
+def test_save_defaults_refuses_a_parent_that_is_a_regular_file(tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory\n", encoding="utf-8")
+
+    with pytest.raises(ConfigPersistenceError) as failure:
+        save_defaults(blocker / "config.toml")
+
+    assert str(blocker) in str(failure.value)
+    assert blocker.read_text(encoding="utf-8") == "not a directory\n"
 
 
 def test_save_writes_the_reviewed_config_and_keeps_the_previous_bytes(tmp_path):
@@ -324,7 +388,7 @@ def test_render_round_trips_delivery_settings_through_the_preservation_layer(tmp
     defaults = Config.defaults()
     reviewed = replace(
         defaults,
-        delivery=replace(defaults.delivery, copy_original=False, restore_clipboard=False),
+        delivery=replace(defaults.delivery, restore_clipboard=False),
     )
 
     rendered = _load_document(tmp_path, PRESERVATION_FIXTURE).render(reviewed)

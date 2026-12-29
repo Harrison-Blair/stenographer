@@ -51,13 +51,12 @@ files from entering packages when a builder traverses an ignored directory.
 After changing the policy, build and verify the wheel and source distribution
 with `scripts/verify_distributions.py`, check archive contents, and verify that
 the source distribution can build a wheel. Preserve the source distribution's
-installer scripts and all required package resources. The Agent rewrite
-prompt's MIT attribution is packaged at
-`stenographer/assets/licenses/asd-ste100-MIT.txt` in wheels and retained under
-`src/` in source distributions. The model attribution files
+installer scripts and all required package resources. The model attribution files
 (`underdog-bark-3.0-pro-NOTICE.txt`, `silero-vad-MIT.txt`, and
 `nemotron-3-diarization-OpenMDW-1.1-NOTICE.txt`) and the NeMo-Speech.cpp notices
-(`nemo-speech/`) sit in the same folder, as do the Bark Pro converter and its venv lock under
+(`nemo-speech/`) are packaged at `stenographer/assets/licenses/` in wheels and
+retained under `src/` in source distributions, as are the Bark Pro converter and
+its venv lock under
 `stenographer/assets/convert/`. One model is committed to Git in
 `stenographer/assets/models/`:
 
@@ -202,6 +201,12 @@ reliable total work estimate. Full tool output goes to `dist/build.log` /
 `dist/install.log` (dumped on failure); pass `--verbose` to stream the raw
 output instead.
 
+`scripts/build.sh` also writes the newest release tag of the built commit to
+`build/base_release`, and the spec bundles that file. The hub of a source build
+compares it with the newest release; see [new releases](hub.md#new-releases). In
+a clone with no release tag in the history of the built commit, the build
+succeeds and the hub does not check.
+
 If overlay backend imports fail in a source installation, force a fresh build
 and immediately install it by running:
 
@@ -279,7 +284,7 @@ installing. It removes an obsolete `stenographer-ui` symlink only when it points
 to this installation, and separately removes the old menu entry only when its
 launch command points to this installation's GUI. Existing configuration,
 analytics history, models, and logs (including `desktop.log`) are preserved.
-Use `stenographer setup` and `stenographer sounds` for configuration and
+Use hub Settings and `stenographer sounds` for configuration and
 `stenographer stats` for numeric diagnostics; restart the daemon explicitly to
 apply saved settings.
 

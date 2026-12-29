@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     import threading
     from collections.abc import Callable, Mapping
     from pathlib import Path
-    from typing import TextIO
 
     from stenographer.lib.platform.asr_transport import AsrTransport
     from stenographer.lib.platform.command_runner import CommandRunner
@@ -76,9 +75,8 @@ class LinuxPlatform(DiagnosticsHostMixin):
         self,
         *,
         lock: threading.RLock,
-        bindings: dict[str, frozenset[int]],
-        on_binding_start: Callable[[str], None],
-        on_binding_stop: Callable[[str], None],
+        binding: frozenset[int],
+        on_binding_start: Callable[[], None],
         cancel: frozenset[int] = frozenset(),
         on_cancel: Callable[[], None] | None = None,
     ) -> HotkeyListener:
@@ -86,17 +84,11 @@ class LinuxPlatform(DiagnosticsHostMixin):
 
         return EvdevHotkeyListener(
             lock=lock,
-            bindings=bindings,
+            binding=binding,
             on_binding_start=on_binding_start,
-            on_binding_stop=on_binding_stop,
             cancel=cancel,
             on_cancel=on_cancel,
         )
-
-    def capture_binding(self, stdin: TextIO, *, timeout: float) -> str:
-        from stenographer.lib.platform.linux.binding_capture import capture_binding
-
-        return capture_binding(stdin, timeout=timeout)
 
     # --- output ---
     def key_injector(self) -> KeyInjector:
@@ -164,6 +156,11 @@ class LinuxPlatform(DiagnosticsHostMixin):
         )
 
         return SubprocessCommandRunner()
+
+    def redirect_target(self, url: str) -> str:
+        from stenographer.lib.platform.linux.redirect import redirect_target
+
+        return redirect_target(url)
 
     # --- process / lifecycle ---
     def asr_transport(self) -> AsrTransport:

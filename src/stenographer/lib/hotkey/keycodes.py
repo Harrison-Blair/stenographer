@@ -21,7 +21,7 @@ from typing import Any, Final
 
 
 def _load_data() -> dict[str, Any]:
-    """Parse the generated data file (``[codes]`` and ``[names]`` tables)."""
+    """Parse the generated data file (its ``[codes]`` table)."""
     asset = files("stenographer").joinpath("assets", "keycodes.toml")
     return tomllib.loads(asset.read_text(encoding="utf-8"))
 
@@ -30,8 +30,3 @@ _DATA = _load_data()
 
 
 KEY_CODES: Final[Mapping[str, int]] = MappingProxyType(dict(_DATA["codes"]))
-
-
-CODE_NAMES: Final[Mapping[int, str]] = MappingProxyType(
-    {int(code): name for code, name in _DATA["names"].items()}
-)

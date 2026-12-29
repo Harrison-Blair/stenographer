@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Read one Ollama reply and decide whether it may be delivered. PURE: no I/O.
 
-Both profiles reject malformed, truncated, empty, and still-wrapped replies.
-General also checks length and numerals; Agent trusts the model to preserve
-meaning under its prompt instructions.
+Malformed, truncated, empty, and still-wrapped replies are refused, and so is
+one whose length or numerals moved too far from the input.
 
 Every rejection raises :class:`RefineRejectedError` with a fixed reason. The
 text that was rejected is never part of the message: the caller logs the
@@ -17,7 +16,6 @@ import re
 from collections import Counter
 
 from stenographer.lib.refine.errors import RefineRejectedError, RefineResponseError
-from stenographer.lib.refine.profiles import RefineProfile
 
 #: Accepted length of the output relative to the input. Cleanup removes fillers
 #: and adds punctuation, so it stays close to the original; a reply far outside
@@ -184,18 +182,6 @@ def _retracted_numerals(original: str) -> Counter[str]:
     return allowed
 
 
-def basic_format(original: str, candidate: str) -> str:
-    """Normalize one wrapper and reject empty or still-wrapped text. PURE."""
-
-    stripped, _ = _strip_one_wrapper(candidate)
-    _, still_wrapped = _strip_one_wrapper(stripped)
-    if still_wrapped:
-        raise RefineRejectedError("output remained wrapped after one wrapper was removed")
-    if not stripped:
-        raise RefineRejectedError("output was empty")
-    return stripped
-
-
 def guard(original: str, candidate: str) -> str:
     """Return the deliverable form of *candidate*, or refuse it.
 
@@ -214,7 +200,12 @@ def guard(original: str, candidate: str) -> str:
     delivered nothing wrong; strict equality had refused four good cleanups.
     """
 
-    stripped = basic_format(original, candidate)
+    stripped, _ = _strip_one_wrapper(candidate)
+    _, still_wrapped = _strip_one_wrapper(stripped)
+    if still_wrapped:
+        raise RefineRejectedError("output remained wrapped after one wrapper was removed")
+    if not stripped:
+        raise RefineRejectedError("output was empty")
     reference = original.strip()
     ratio = len(stripped) / len(reference)
     if ratio < MIN_LENGTH_RATIO:
@@ -233,22 +224,14 @@ def guard(original: str, candidate: str) -> str:
     return stripped
 
 
-def refined_text(
-    payload: str | bytes,
-    original: str,
-    *,
-    profile: RefineProfile = RefineProfile.GENERAL,
-) -> str:
-    """Parse a reply and apply the selected profile's output checks."""
+def refined_text(payload: str | bytes, original: str) -> str:
+    """Parse a reply and apply the output checks."""
 
-    content = message_content(payload)
-    if profile is RefineProfile.AGENT:
-        return basic_format(original, content)
-    return guard(original, content)
+    return guard(original, message_content(payload))
 
 
 def restore_trailing_space(original: str, refined: str) -> str:
-    """Keep the formatter's dictation spacing across the refine stage.
+    """Keep the dictation trailing space across the refine stage.
 
     ``transcript_text`` appends the trailing space that stops consecutive
     pastes from running together; a model has no reason to preserve it.

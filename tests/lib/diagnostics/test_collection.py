@@ -19,7 +19,7 @@ def test_technical_context_never_retains_user_paths():
 
 def test_technical_context_names_the_bark_model_and_no_whisper_setting():
     context = technical_context(Config.defaults())
-    assert context == {"model": "bark-pro-int8", "device": "default", "mode": "hybrid"}
+    assert context == {"model": "bark-pro-int8", "device": "default"}
 
 
 def test_bad_checkpoint_cannot_prevent_terminal_persistence(
